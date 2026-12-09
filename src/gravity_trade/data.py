@@ -1,0 +1,77 @@
+"""Read the pinned CEPII Gravity release without extracting its full CSV."""
+
+from hashlib import file_digest
+from pathlib import Path
+from urllib.request import urlretrieve
+from zipfile import ZipFile
+
+import pandas as pd
+
+RELEASE = "Gravity_csv_V202211.zip"
+URL = "https://www.cepii.fr/DATA_DOWNLOAD/gravity/data/" + RELEASE
+SHA256 = "7ffea0510a536587f2f9295bbafef4a312a36b366acc256eb6d9770fe35e44b1"
+SIDES = ("o", "d")
+MACRO = ("gdp", "pop", "gdpcap")
+GEOGRAPHY = [
+    "contig",
+    "comlang_off",
+    "comlang_ethno",
+    "comcol",
+    "col45",
+    "col_dep_ever",
+    "sibling_ever",
+    "comrelig",
+    "comleg_posttrans",
+]
+POLICY = [
+    "fta_wto",
+    "diplo_disagreement",
+    "rta_type",
+    *[f"{item}_{side}" for side in SIDES for item in ("gatt", "wto", "eu")],
+]
+COLUMNS = [
+    "year",
+    "tradeflow_baci",
+    "dist",
+    "distw_harmonic",
+    *GEOGRAPHY,
+    *POLICY,
+    *[
+        f"{item}_{side}"
+        for side in SIDES
+        for item in (
+            "iso3",
+            "country_id",
+            "country_exists",
+            "gmt_offset_2020",
+            "legal_new",
+            *MACRO,
+        )
+    ],
+]
+
+
+def load_data(
+    years: tuple[int, int] = (1995, 2020),
+    raw_dir: Path = Path("data/raw"),
+    force_download: bool = False,
+) -> pd.DataFrame:
+    """Read selected columns and inclusive years, verifying the upstream archive."""
+    archive = raw_dir / RELEASE
+    if force_download or not archive.exists():
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        partial = archive.with_suffix(".part")
+        urlretrieve(URL, partial)
+        with partial.open("rb") as stream:
+            if file_digest(stream, "sha256").hexdigest() != SHA256:
+                raise ValueError(f"Invalid CEPII download: {partial}")
+        partial.replace(archive)
+    with archive.open("rb") as stream:
+        if file_digest(stream, "sha256").hexdigest() != SHA256:
+            raise ValueError(f"Invalid CEPII checksum. Replace {archive}.")
+    with ZipFile(archive) as zipped, zipped.open("Gravity_V202211.csv") as stream:
+        chunks = pd.read_csv(stream, usecols=COLUMNS, chunksize=200_000)
+        return pd.concat(
+            [chunk.loc[chunk.year.between(*years)] for chunk in chunks],
+            ignore_index=True,
+        )

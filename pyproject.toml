@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gravity-trade"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "matplotlib", "joblib"]
+
+[project.scripts]
+gravity-prepare = "gravity_trade.preprocessing:main"
+gravity-train = "gravity_trade.model_training:main"
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[tool.pixi.pypi-dependencies]
+gravity-trade = {path = ".", editable = true}
+
+[tool.pixi.dependencies]
+python = "3.12.*"
+pandas = ">=2.2"
+pyarrow = "*"
+scikit-learn = ">=1.7"
+lightgbm = "*"
+matplotlib-base = "*"
+pytest = "*"
+jupyterlab = "*"
+ruff = "*"
+pre-commit = "*"
+
+[tool.pixi.tasks]
+prepare = "gravity-prepare"
+train = "gravity-train"
+test = "pytest -q"
+notebook = "jupyter lab"
