@@ -1,20 +1,20 @@
 """Select model settings using only grouped training observations."""
 
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from joblib import cpu_count
+from joblib import Parallel, cpu_count, delayed, parallel_config
 from lightgbm import early_stopping
 from scipy.stats import loguniform, randint
 from sklearn.base import clone
+from sklearn.experimental import enable_halving_search_cv  # noqa: F401
 from sklearn.model_selection import (
     GridSearchCV,
     GroupKFold,
     GroupShuffleSplit,
-    ParameterSampler,
+    HalvingRandomSearchCV,
 )
 from sklearn.pipeline import Pipeline
 
@@ -23,28 +23,24 @@ from gravity_trade.models import pipeline
 from gravity_trade.preprocessing import FEATURES
 
 
-def estimator_grid(name: str) -> list[dict[str, Any]]:
-    """Return Gaussian grid values or reproducible randomly sampled tree settings."""
-    if name == "GLM":
-        return [{f"estimator__{key}": values for key, values in CONFIG["glm"].items()}]
+def estimator_grid() -> dict[str, list[float]]:
+    """Address Gaussian grid values through their pipeline step."""
+    return {f"estimator__{key}": values for key, values in CONFIG["glm"].items()}
+
+
+def tree_distributions() -> dict[str, Any]:
+    """Return the four distributions shared by all halving rounds."""
     settings = CONFIG["lgbm"]
-    return list(
-        ParameterSampler(
-            {
-                "learning_rate": loguniform(*settings["learning_rate"]),
-                "num_leaves": randint(
-                    settings["num_leaves"][0], settings["num_leaves"][1] + 1
-                ),
-                "min_child_weight": loguniform(*settings["min_child_weight"]),
-                "min_child_samples": randint(
-                    settings["min_child_samples"][0],
-                    settings["min_child_samples"][1] + 1,
-                ),
-            },
-            n_iter=settings["trials"],
-            random_state=SEED,
-        )
-    )
+    return {
+        "estimator__learning_rate": loguniform(*settings["learning_rate"]),
+        "estimator__num_leaves": randint(
+            settings["num_leaves"][0], settings["num_leaves"][1] + 1
+        ),
+        "estimator__min_child_weight": loguniform(*settings["min_child_weight"]),
+        "estimator__min_child_samples": randint(
+            settings["min_child_samples"][0], settings["min_child_samples"][1] + 1
+        ),
+    }
 
 
 def tuning_sample(train: pd.DataFrame) -> pd.DataFrame:
@@ -71,7 +67,7 @@ def tune(
         base = pipeline(name, FEATURES)
         search = GridSearchCV(
             base,
-            estimator_grid(name),
+            estimator_grid(),
             cv=cv,
             scoring="neg_mean_squared_error",
             error_score="raise",
@@ -163,161 +159,70 @@ def tree_trial(
     return errors, iterations
 
 
-def finalize_trees(
-    train: pd.DataFrame,
-    base: Pipeline,
-    folds: list[TreeFold],
-    records: list[dict[str, Any]],
-    csv_path: Path,
+def tune_trees(
+    train: pd.DataFrame, csv_path: Path, cv: GroupKFold, refit_data: pd.DataFrame
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Extend the winner's iteration budget when its median is near the cap.
+    """Choose LightGBM settings by standard grouped successive halving.
 
-    Candidate ranking uses the same initial budget for all configurations. Only
-    the selected candidate is rescored with the larger limit if necessary.
+    Halving allocates more trees to surviving candidates while keeping each
+    grouped fold's rows fixed. Only the selected settings are calibrated with
+    fold-local early stopping; their median best iteration sets the full refit.
     """
     settings = CONFIG["lgbm"]
-    winner = min(records, key=lambda row: row["cv_mse"])
-    params = {key: winner[key] for key in estimator_grid("LGBM")[0]}
-    iterations = [
-        int(winner[f"fold_{idx}_best_iteration"]) for idx in range(1, len(folds) + 1)
-    ]
+    base = pipeline("LGBM", FEATURES)
+    worker_base, workers = trial_resources(base)
+    search = HalvingRandomSearchCV(
+        worker_base,
+        tree_distributions(),
+        n_candidates=settings["trials"],
+        factor=settings["halving_factor"],
+        resource="estimator__n_estimators",
+        min_resources=settings["search_initial_estimators"],
+        max_resources=settings["max_estimators"],
+        random_state=SEED,
+        cv=cv,
+        scoring="neg_mean_squared_error",
+        error_score="raise",
+        refit=False,
+        return_train_score=False,
+        n_jobs=workers,
+        verbose=1,
+    )
+    with parallel_config(backend="threading"):
+        search.fit(train, train.log_trade, groups=train.pair_id)
+    pd.DataFrame(search.cv_results_).to_csv(csv_path, index=False)
+    params = {
+        key.removeprefix("estimator__"): value.item()
+        if isinstance(value, np.generic)
+        else value
+        for key, value in search.best_params_.items()
+        if key != "estimator__n_estimators"
+    }
+    folds = prepare_tree_folds(train, base, cv)
     limit = settings["max_estimators"]
-    validation_mse = float(winner["cv_mse"])
-    if (
-        settings["extended_estimators"] > limit
-        and np.median(iterations) > limit - settings["stopping_rounds"]
-    ):
-        limit = settings["extended_estimators"]
-        errors, iterations = tree_trial(base, folds, params, limit)
-        validation_mse = float(np.mean(errors))
-        winner["extended_cv_mse"] = validation_mse
-        winner["extended_n_estimators"] = int(np.median(iterations))
-        for idx, (error, step) in enumerate(zip(errors, iterations, strict=True), 1):
-            winner[f"extended_fold_{idx}_mse"] = error
-            winner[f"extended_fold_{idx}_best_iteration"] = step
-        print(
-            f"{csv_path.stem} extended trial {winner['trial']}: {iterations}",
-            flush=True,
-        )
-    pd.DataFrame(records).to_csv(csv_path, index=False)
+    checks = Parallel(n_jobs=workers, prefer="threads")(
+        delayed(tree_trial)(worker_base, [fold], params, limit) for fold in folds
+    )
+    errors, iterations = zip(
+        *(
+            (fold_errors[0], fold_iterations[0])
+            for fold_errors, fold_iterations in checks
+        ),
+        strict=True,
+    )
     best = {**params, "n_estimators": int(np.median(iterations))}
+    print(f"Selected candidate early-stopping iterations: {iterations}", flush=True)
     model = base.set_params(
         **{f"estimator__{key}": value for key, value in best.items()}
     )
-    return model.fit(train, train.log_trade), {
+    return model.fit(refit_data, refit_data.log_trade), {
         "parameters": best,
-        "cv_mse": validation_mse,
-        "initial_cv_mse": float(winner["cv_mse"]),
+        "cv_mse": float(np.mean(errors)),
+        "search_cv_mse": float(-search.best_score_),
+        "search_tree_budget": int(search.best_params_["estimator__n_estimators"]),
+        "early_stopping_fold_iterations": list(iterations),
         "iteration_cap": limit,
         "median_in_stopping_window": bool(
             np.median(iterations) > limit - settings["stopping_rounds"]
         ),
     }
-
-
-def tune_trees(
-    train: pd.DataFrame, csv_path: Path, cv: GroupKFold, refit_data: pd.DataFrame
-) -> tuple[Pipeline, dict[str, Any]]:
-    """Score outer folds after early stopping on separate inner grouped holdouts.
-
-    Preprocessing is fit only on the inner fit portion. The median of the winning
-    trial's fold-specific best iterations sets the size of the final full refit.
-    """
-    settings = CONFIG["lgbm"]
-    base = pipeline("LGBM", FEATURES)
-    folds = prepare_tree_folds(train, base, cv)
-    records = [
-        {
-            "trial": trial,
-            **{
-                key: value.item() if isinstance(value, np.generic) else value
-                for key, value in candidate.items()
-            },
-        }
-        for trial, candidate in enumerate(estimator_grid("LGBM"), start=1)
-    ]
-    keys = list(estimator_grid("LGBM")[0])
-    finalists = screen_trials(base, folds[0], records, keys, csv_path)
-    worker_base, workers = trial_resources(base)
-    print(
-        f"LightGBM search: {workers} parallel trial slots, "
-        f"{worker_base[-1].n_jobs} threads per fit",
-        flush=True,
-    )
-
-    def score_finalist(row: dict[str, Any]) -> tuple[list[float], list[int]]:
-        params = {key: row[key] for key in keys}
-        return tree_trial(worker_base, folds, params, settings["max_estimators"])
-
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        evaluations = executor.map(score_finalist, finalists)
-        for row, (errors, iterations) in zip(finalists, evaluations, strict=True):
-            mse = float(np.mean(errors))
-            row.update(
-                n_estimators=int(np.median(iterations)),
-                cv_mse=mse,
-                **{f"fold_{idx}_mse": error for idx, error in enumerate(errors, 1)},
-                **{
-                    f"fold_{idx}_best_iteration": step
-                    for idx, step in enumerate(iterations, 1)
-                },
-            )
-            print(
-                f"{csv_path.stem} trial {row['trial']}: MSE {mse:.4f}; iterations {iterations}",
-                flush=True,
-            )
-            pd.DataFrame(records).to_csv(csv_path, index=False)
-    model, selection = finalize_trees(refit_data, base, folds, finalists, csv_path)
-    pd.DataFrame(records).to_csv(csv_path, index=False)
-    return model, selection
-
-
-def screen_trials(
-    base: Pipeline,
-    fold: TreeFold,
-    records: list[dict[str, Any]],
-    keys: list[str],
-    csv_path: Path,
-) -> list[dict[str, Any]]:
-    """Screen on one grouped fold, then promote finalists for all-fold scoring.
-
-    A common shrinkage budget gives slower learning rates more rounds, and
-    the configured low-rate finalist slots preserve slower candidates.
-    """
-    settings = CONFIG["lgbm"]
-    if len(records) <= settings["finalists"]:
-        return records
-    worker_base, workers = trial_resources(base)
-
-    def score_screen(row: dict[str, Any]) -> tuple[float, int, int]:
-        cap = min(
-            settings["max_estimators"],
-            int(np.ceil(settings["screening_shrinkage"] / row["learning_rate"])),
-        )
-        errors, iterations = tree_trial(
-            worker_base, [fold], {key: row[key] for key in keys}, cap
-        )
-        return errors[0], iterations[0], cap
-
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        evaluations = executor.map(score_screen, records)
-        for row, (mse, iteration, cap) in zip(records, evaluations, strict=True):
-            row.update(screen_mse=mse, screen_iteration=iteration, screen_cap=cap)
-            print(
-                f"{csv_path.stem} screened {row['trial']}/{len(records)}: {mse:.4f}",
-                flush=True,
-            )
-            pd.DataFrame(records).to_csv(csv_path, index=False)
-    ranked = sorted(records, key=lambda row: row["screen_mse"])
-    low_rate = [
-        row for row in ranked if row["learning_rate"] < settings["low_rate_cutoff"]
-    ][: min(settings["low_rate_finalists"], settings["finalists"])]
-    promoted = (
-        low_rate
-        + [row for row in ranked if row not in low_rate][
-            : settings["finalists"] - len(low_rate)
-        ]
-    )
-    for row in records:
-        row["promoted"] = row in promoted
-    return promoted

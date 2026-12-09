@@ -23,7 +23,7 @@ def test_glm_grid() -> None:
     outcome = inputs.iloc[:, 0] + inputs.iloc[:, 1] - inputs.iloc[:, 2]
     search = GridSearchCV(
         pipeline("GLM", CORE),
-        estimator_grid("GLM"),
+        estimator_grid(),
         cv=GroupKFold(3),
         error_score="raise",
     ).fit(inputs, outcome, groups=groups)
@@ -73,56 +73,21 @@ def test_tree_search_uses_grouped_early_stopping(
     data["iso3_d"] = "CCC"
     data["pair_id"] = np.repeat(np.arange(n // 5), 5)
     data["log_trade"] = data.log_gdp_o_lag - data.log_dist
-    monkeypatch.setitem(CONFIG["lgbm"], "trials", 1)
+    monkeypatch.setitem(CONFIG["lgbm"], "trials", 3)
+    monkeypatch.setitem(CONFIG["lgbm"], "halving_factor", 2)
     monkeypatch.setitem(CONFIG, "tuning_fraction", 1)
     monkeypatch.setitem(CONFIG["lgbm"], "max_estimators", 10)
-    monkeypatch.setitem(CONFIG["lgbm"], "extended_estimators", 10)
+    monkeypatch.setitem(CONFIG["lgbm"], "search_initial_estimators", 5)
     monkeypatch.setitem(CONFIG["lgbm"], "stopping_rounds", 2)
     monkeypatch.setitem(CONFIG["lgbm"], "threads", 1)
     out = tmp_path / "cv.csv"
     model, result = tune("LGBM", data, out)
-    details = pd.read_csv(out).iloc[0]
+    details = pd.read_csv(out)
     assert 1 <= result["parameters"]["n_estimators"] <= 10
-    assert details.fold_1_best_iteration <= 10
+    assert details.groupby("n_resources").size().to_dict() == {5: 3, 10: 2}
+    assert result["search_tree_budget"] == 10
+    assert max(result["early_stopping_fold_iterations"]) <= 10
     assert model.predict(data).shape == (n,)
-
-
-def test_screening_promotes_low_rate_candidates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Retain the best slow candidate even when two fast trials screen better."""
-    from gravity_trade import tuning
-    from gravity_trade.config import CONFIG
-
-    settings = CONFIG["lgbm"]
-    monkeypatch.setitem(settings, "finalists", 2)
-    monkeypatch.setitem(settings, "low_rate_finalists", 1)
-    calls: list[tuple[float, int]] = []
-
-    def score_only(base: object, folds: object, params: dict[str, float], limit: int):
-        rate = params["learning_rate"]
-        calls.append((rate, limit))
-        return [1 - rate], [limit]
-
-    monkeypatch.setattr(tuning, "tree_trial", score_only)
-    fold = (
-        None,
-        pd.Series(dtype=float),
-        None,
-        pd.Series(dtype=float),
-        None,
-        pd.Series(dtype=float),
-    )
-    records = [
-        {"trial": i, "learning_rate": rate}
-        for i, rate in enumerate((0.02, 0.025, 0.07, 0.12), start=1)
-    ]
-    promoted = tuning.screen_trials(
-        pipeline("LGBM", CORE), fold, records, ["learning_rate"], tmp_path / "cv.csv"
-    )
-    assert [row["trial"] for row in promoted] == [2, 4]
-    assert len(calls) == 4
-    assert dict(calls)[0.02] > dict(calls)[0.12]
 
 
 def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> None:
