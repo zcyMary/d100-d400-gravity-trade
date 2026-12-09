@@ -191,30 +191,80 @@ def tune_trees(
     settings = CONFIG["lgbm"]
     base = pipeline("LGBM", FEATURES)
     folds = prepare_tree_folds(train, base, cv)
-    records: list[dict[str, Any]] = []
-    for trial, candidate in enumerate(estimator_grid("LGBM"), start=1):
-        params = {
-            key: value.item() if isinstance(value, np.generic) else value
-            for key, value in candidate.items()
+    records = [
+        {
+            "trial": trial,
+            **{
+                key: value.item() if isinstance(value, np.generic) else value
+                for key, value in candidate.items()
+            },
         }
+        for trial, candidate in enumerate(estimator_grid("LGBM"), start=1)
+    ]
+    keys = list(estimator_grid("LGBM")[0])
+    finalists = screen_trials(base, folds[0], records, keys, csv_path)
+    for row in finalists:
+        params = {key: row[key] for key in keys}
         errors, iterations = tree_trial(base, folds, params, settings["max_estimators"])
         mse = float(np.mean(errors))
-        records.append(
-            {
-                "trial": trial,
-                **params,
-                "n_estimators": int(np.median(iterations)),
-                "cv_mse": mse,
-                **{f"fold_{idx}_mse": error for idx, error in enumerate(errors, 1)},
-                **{
-                    f"fold_{idx}_best_iteration": step
-                    for idx, step in enumerate(iterations, 1)
-                },
-            }
+        row.update(
+            n_estimators=int(np.median(iterations)),
+            cv_mse=mse,
+            **{f"fold_{idx}_mse": error for idx, error in enumerate(errors, 1)},
+            **{
+                f"fold_{idx}_best_iteration": step
+                for idx, step in enumerate(iterations, 1)
+            },
         )
         print(
-            f"{csv_path.stem} trial {trial}: MSE {mse:.4f}; iterations {iterations}",
+            f"{csv_path.stem} trial {row['trial']}: MSE {mse:.4f}; iterations {iterations}",
             flush=True,
         )
         pd.DataFrame(records).to_csv(csv_path, index=False)
-    return finalize_trees(train, base, folds, records, csv_path)
+    model, selection = finalize_trees(train, base, folds, finalists, csv_path)
+    pd.DataFrame(records).to_csv(csv_path, index=False)
+    return model, selection
+
+
+def screen_trials(
+    base: Pipeline,
+    fold: TreeFold,
+    records: list[dict[str, Any]],
+    keys: list[str],
+    csv_path: Path,
+) -> list[dict[str, Any]]:
+    """Screen on one grouped fold, then promote finalists for all-fold scoring.
+
+    A common shrinkage budget gives slower learning rates more rounds, and
+    two finalist slots are reserved for the best candidates below 0.035.
+    """
+    settings = CONFIG["lgbm"]
+    if len(records) <= settings["finalists"]:
+        return records
+    for row in records:
+        cap = min(
+            settings["max_estimators"],
+            int(np.ceil(settings["screening_shrinkage"] / row["learning_rate"])),
+        )
+        errors, iterations = tree_trial(
+            base, [fold], {key: row[key] for key in keys}, cap
+        )
+        row.update(screen_mse=errors[0], screen_iteration=iterations[0], screen_cap=cap)
+        print(
+            f"{csv_path.stem} screened {row['trial']}/{len(records)}: {errors[0]:.4f}",
+            flush=True,
+        )
+        pd.DataFrame(records).to_csv(csv_path, index=False)
+    ranked = sorted(records, key=lambda row: row["screen_mse"])
+    low_rate = [
+        row for row in ranked if row["learning_rate"] < settings["low_rate_cutoff"]
+    ][: min(settings["low_rate_finalists"], settings["finalists"])]
+    promoted = (
+        low_rate
+        + [row for row in ranked if row not in low_rate][
+            : settings["finalists"] - len(low_rate)
+        ]
+    )
+    for row in records:
+        row["promoted"] = row in promoted
+    return promoted

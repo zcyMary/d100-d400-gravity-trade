@@ -10,7 +10,13 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 
 from gravity_trade.config import CONFIG, SEED
-from gravity_trade.plotting import eda, plot_pdp, plot_predictions, response_checks
+from gravity_trade.plotting import (
+    eda,
+    plot_pdp,
+    plot_predictions,
+    plot_remoteness_ale,
+    response_checks,
+)
 from gravity_trade.preprocessing import (
     CONTEXT,
     CORE,
@@ -49,30 +55,42 @@ def grouped_errors(combined: pd.DataFrame, out: Path, rng: np.random.Generator) 
     ).to_csv(out / "bootstrap.csv", header=["value"])
 
 
-def distance_ale(sample: pd.DataFrame, fitted: dict[str, Pipeline], out: Path) -> None:
-    """Estimate centered first-order ALE using observed distance bins."""
-    values = sample.log_dist.dropna()
-    edges = np.unique(values.quantile(np.linspace(0, 1, 21)))
+def accumulated_local_effects(
+    sample: pd.DataFrame,
+    fitted: dict[str, Pipeline],
+    feature: str,
+) -> pd.DataFrame:
+    """Average local prediction changes in occupied quantile bins, then center."""
+    values = sample[feature].dropna()
+    edges = (
+        np.unique(values.quantile(np.linspace(0, 1, 21)))
+        if len(values)
+        else np.array([])
+    )
+    records: list[dict[str, Any]] = []
+    if len(edges) < 2:
+        return pd.DataFrame(columns=["model", "feature", "value", "effect"])
     observed = sample.loc[values.index].copy()
-    observed["interval"] = pd.cut(values, edges, include_lowest=True, labels=False)
-    ale: list[dict[str, Any]] = []
+    intervals = pd.cut(values, edges, include_lowest=True, labels=False)
     for name, model in fitted.items():
-        increments, counts = [], []
-        for index, rows in observed.groupby("interval", observed=True):
+        increments, counts, locations = [], [], []
+        for index, rows in observed.groupby(intervals, observed=True):
+            low, high = edges[index : index + 2]
             increments.append(
                 np.mean(
-                    model.predict(rows.assign(log_dist=edges[index + 1]))
-                    - model.predict(rows.assign(log_dist=edges[index]))
+                    model.predict(rows.assign(**{feature: high}))
+                    - model.predict(rows.assign(**{feature: low}))
                 )
             )
             counts.append(len(rows))
+            locations.append((low + high) / 2)
         accumulated = np.cumsum(increments) - np.asarray(increments) / 2
         centered = accumulated - np.average(accumulated, weights=counts)
-        ale.extend(
-            {"model": name, "log_dist": x, "effect": v}
-            for x, v in zip((edges[1:] + edges[:-1]) / 2, centered, strict=True)
+        records.extend(
+            {"model": name, "feature": feature, "value": x, "effect": effect}
+            for x, effect in zip(locations, centered, strict=True)
         )
-    pd.DataFrame(ale).to_csv(out / "ale_distance.csv", index=False)
+    return pd.DataFrame(records)
 
 
 def coefficients(fitted: dict[str, Pipeline], out: Path) -> None:
@@ -219,8 +237,18 @@ def diagnostics(
     plot_pdp(grid, out)
     coefficients(fitted, out)
     grouped_errors(combined, out, rng)
-    distance_ale(sample, predictors, out)
+    distance = accumulated_local_effects(sample, predictors, "log_dist")
+    distance.drop(columns="feature").rename(columns={"value": "log_dist"}).to_csv(
+        out / "ale_distance.csv", index=False
+    )
+    pd.concat(
+        [
+            accumulated_local_effects(sample, predictors, feature)
+            for feature in MULTILATERAL
+        ]
+    ).to_csv(out / "ale_remoteness.csv", index=False)
     response_checks(out)
+    plot_remoteness_ale(out)
 
 
 def score(y: pd.Series, pred: np.ndarray) -> dict[str, float]:

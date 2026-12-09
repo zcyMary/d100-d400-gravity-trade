@@ -29,3 +29,17 @@ def test_load_verified_zip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     actual = data.load_data(years=(2020, 2020), raw_dir=tmp_path)
     assert actual.year.to_list() == [2020]
     assert set(actual) == set(data.COLUMNS)
+
+
+def test_eda_columns_are_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep contemporary mirror flows and start-up measures out of default loads."""
+    columns = [*data.COLUMNS, *data.EDA_COLUMNS]
+    records = pd.DataFrame({column: [2020] for column in columns})
+    archive = tmp_path / data.RELEASE
+    with ZipFile(archive, "w") as zipped:
+        zipped.writestr("Gravity_V202211.csv", records.to_csv(index=False))
+    monkeypatch.setattr(data, "SHA256", sha256(archive.read_bytes()).hexdigest())
+    assert set(data.load_data(raw_dir=tmp_path, include_eda=True)) == set(columns)
+    assert not set(data.load_data(raw_dir=tmp_path)) & set(data.EDA_COLUMNS)

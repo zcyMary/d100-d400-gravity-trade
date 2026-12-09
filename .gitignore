@@ -9,4 +9,3 @@ results/
 *.pdf
 
 .mypy_cache/
-results-v2/
