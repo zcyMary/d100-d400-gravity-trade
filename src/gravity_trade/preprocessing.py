@@ -94,7 +94,13 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
 
 def validate_features(features: list[str]) -> None:
     """Raise when model inputs fall outside the prediction feature allowlist."""
-    forbidden = set(features) - set(FEATURES)
+    leaked = {
+        name
+        for name in features
+        if name in {"pair_id", "iso3_o", "iso3_d", "log_trade", "scaled_sci_2021"}
+        or name.startswith(("tradeflow", "manuf_", "gdp_source", "country_"))
+    }
+    forbidden = leaked | (set(features) - set(FEATURES))
     if forbidden:
         raise ValueError(f"Unexpected or leaking predictors: {sorted(forbidden)}")
 

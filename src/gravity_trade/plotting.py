@@ -169,6 +169,8 @@ def plot_pdp(grid: pd.DataFrame, out: Path) -> None:
                     (values.iloc[-1], group["mean"].iloc[-1]),
                     fontsize=7,
                     color=color,
+                    ha="right",
+                    va="bottom",
                 )
         if not numeric:
             ax.tick_params(axis="x", labelrotation=25)
@@ -210,6 +212,16 @@ def response_checks(out: Path) -> None:
         ylabel="Centered local effect",
         title="Accumulated local effect of distance",
     )
-    distance_ax.legend()
+    for color, (model, effects) in zip(
+        COLORS, ale.groupby("model", sort=False), strict=True
+    ):
+        distance_ax.annotate(
+            model,
+            (effects.log_dist.iloc[0], effects.effect.iloc[0]),
+            color=color,
+            fontsize=8,
+            xytext=(4, 2),
+            textcoords="offset points",
+        )
     fig.savefig(out / "response_checks.png", dpi=180)
     plt.close(fig)
