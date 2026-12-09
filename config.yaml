@@ -10,10 +10,10 @@ glm:
   l1_ratio: [0.1, 0.7]
 lgbm:
   trials: 20
-  finalists: 8
+  finalists: 4
   low_rate_cutoff: 0.035
-  low_rate_finalists: 2
-  screening_shrinkage: 12.0
+  low_rate_finalists: 1
+  screening_shrinkage: 6.0
   learning_rate: [0.02, 0.15]
   num_leaves: [31, 320]
   min_child_weight: [0.1, 256.0]
@@ -21,5 +21,6 @@ lgbm:
   max_estimators: 1500
   extended_estimators: 1500
   stopping_rounds: 35
+  stopping_min_delta: 0.002
   stopping_size: 0.15
   threads: -1

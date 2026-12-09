@@ -139,7 +139,11 @@ def tree_trial(
             eval_y=y_stop,
             eval_metric="l2",
             callbacks=[
-                early_stopping(CONFIG["lgbm"]["stopping_rounds"], verbose=False)
+                early_stopping(
+                    CONFIG["lgbm"]["stopping_rounds"],
+                    min_delta=CONFIG["lgbm"]["stopping_min_delta"],
+                    verbose=False,
+                )
             ],
         )
         iterations.append(estimator.best_iteration_)
@@ -257,7 +261,7 @@ def screen_trials(
     """Screen on one grouped fold, then promote finalists for all-fold scoring.
 
     A common shrinkage budget gives slower learning rates more rounds, and
-    two finalist slots are reserved for the best candidates below 0.035.
+    the configured low-rate finalist slots preserve slower candidates.
     """
     settings = CONFIG["lgbm"]
     if len(records) <= settings["finalists"]:
