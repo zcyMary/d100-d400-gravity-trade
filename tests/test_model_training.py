@@ -84,3 +84,41 @@ def test_tree_search_uses_grouped_early_stopping(
     assert 1 <= result["parameters"]["n_estimators"] <= 10
     assert details.fold_1_best_iteration <= 10
     assert model.predict(data).shape == (n,)
+
+
+def test_screening_promotes_low_rate_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Retain the best slow candidate even when two fast trials screen better."""
+    from gravity_trade import tuning
+    from gravity_trade.config import CONFIG
+
+    settings = CONFIG["lgbm"]
+    monkeypatch.setitem(settings, "finalists", 2)
+    monkeypatch.setitem(settings, "low_rate_finalists", 1)
+    calls: list[tuple[float, int]] = []
+
+    def score_only(base: object, folds: object, params: dict[str, float], limit: int):
+        rate = params["learning_rate"]
+        calls.append((rate, limit))
+        return [1 - rate], [limit]
+
+    monkeypatch.setattr(tuning, "tree_trial", score_only)
+    fold = (
+        None,
+        pd.Series(dtype=float),
+        None,
+        pd.Series(dtype=float),
+        None,
+        pd.Series(dtype=float),
+    )
+    records = [
+        {"trial": i, "learning_rate": rate}
+        for i, rate in enumerate((0.02, 0.025, 0.07, 0.12), start=1)
+    ]
+    promoted = tuning.screen_trials(
+        pipeline("LGBM", CORE), fold, records, ["learning_rate"], tmp_path / "cv.csv"
+    )
+    assert [row["trial"] for row in promoted] == [2, 4]
+    assert len(calls) == 4
+    assert calls[0][1] > calls[-1][1]
