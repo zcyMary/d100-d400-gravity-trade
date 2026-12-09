@@ -50,7 +50,7 @@ def eda(data: pd.DataFrame, out: Path) -> None:
         xscale="log",
         xlabel="BACI exports, USD millions (log axis)",
         ylabel="Rows per logarithmic bin",
-        title="Recorded export values span many orders of magnitude",
+        title="Exports span many orders of magnitude",
     )
     axes[0, 1].hist(data.log_trade, bins=60, color=COLORS[0])
     axes[0, 1].set(xlabel="Natural log of BACI exports", ylabel="Rows")
@@ -73,7 +73,7 @@ def eda(data: pd.DataFrame, out: Path) -> None:
         else f"Double the distance, {change:.0f}% more trade (bivariate)"
     )
     axes[1, 1].set_title("Larger economies trade more")
-    axes[0, 1].set_title("Log exports cluster around the middle of the range")
+    axes[0, 1].set_title("Log exports cluster near the median")
     fig.savefig(out / "eda.png", dpi=180)
     plt.close(fig)
     pd.Series(slopes, name="univariate_slope").to_csv(out / "eda_slopes.csv")
