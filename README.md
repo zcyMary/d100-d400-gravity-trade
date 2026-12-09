@@ -17,6 +17,8 @@ pixi run train
 
 The first preparation run downloads a 197 MiB archive. For offline preparation, place the original `Gravity_csv_V202211.zip` in `data/raw/` before running the command. The loader verifies SHA-256, reads selected columns in chunks, and writes the cleaned data to `data/gravity.parquet`. Training selects settings on a seeded 40% sample of training pairs, then refits on every training pair. Edit `config.yaml` to change the seed, split or tuning proportion, thread count, search ranges, or stopping rules. Each stage prints its elapsed time. A thread setting of `-1` uses the available CPU budget, shared across concurrent LightGBM search fits. Results and local model artifacts are generated under `results/`.
 
+On a 15-core Apple M5 Pro, two complete `pixi run --locked train` runs took 8.0 and 7.6 minutes from the prepared Parquet. The timing excludes initial installation, the data download, and notebook execution. See [stage timings and the repeat-run prediction check](reference_results/benchmark.json).
+
 Use `pixi run notebook` to open `notebooks/eda_cleaning.ipynb`. It reproduces the audit, distributions, the small-value trade tail, year-by-feature missingness, cleaning losses, reciprocal trades, category contrasts, feature correlations, and mirror-flow leakage checks from the raw ZIP. Run `pixi run pre-commit install` to enable local commit hooks or `pixi run pre-commit run --all-files` to check the tree.
 
 ## Data and design
@@ -38,7 +40,7 @@ CEPII V202211 yielded 605,081 modelling rows. The primary holdout contained 121,
 | Year mean | 0.003 | 17.882 |
 | Core OLS | 0.622 | 6.785 |
 | GLM | 0.669 | 5.936 |
-| LGBM | 0.797 | 3.650 |
+| LGBM | 0.787 | 3.823 |
 
 The [reference outputs](reference_results/) include tuning scores, robustness checks and diagnostic figures. Fresh runs write to the local `results/` directory.
 

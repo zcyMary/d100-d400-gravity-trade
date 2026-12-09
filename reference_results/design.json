@@ -8,22 +8,28 @@
     "GLM": {
       "parameters": {
         "alpha": 1e-05,
-        "l1_ratio": 0.1
+        "l1_ratio": 0.7
       },
-      "cv_mse": 6.000393858341603
+      "cv_mse": 6.035153351081811,
+      "tuning_rows": 192956,
+      "tuning_pairs": 6337,
+      "refit_rows": 483573
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.03568221516859955,
-        "min_child_samples": 118,
-        "min_child_weight": 195.4815108220846,
-        "num_leaves": 272,
-        "n_estimators": 987
+        "learning_rate": 0.0224831270535195,
+        "min_child_samples": 117,
+        "min_child_weight": 1.3720155237621372,
+        "num_leaves": 182,
+        "n_estimators": 620
       },
-      "cv_mse": 3.9403237027517712,
-      "initial_cv_mse": 3.9409003865961734,
-      "iteration_cap": 1600,
-      "median_in_stopping_window": false
+      "cv_mse": 4.390268509378195,
+      "initial_cv_mse": 4.390268509378195,
+      "iteration_cap": 1500,
+      "median_in_stopping_window": false,
+      "tuning_rows": 192956,
+      "tuning_pairs": 6337,
+      "refit_rows": 483573
     }
   },
   "economies": 207

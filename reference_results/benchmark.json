@@ -1,0 +1,27 @@
+{
+  "platform": "Apple M5 Pro, macOS arm64, 15 cores",
+  "seconds": [
+    {
+      "GLM tuning and full refit": 24.2,
+      "LGBM tuning and full refit": 169.3,
+      "Holdout diagnostics": 8.6,
+      "Feature ladder": 131.3,
+      "Future and random-row refits": 75.1,
+      "Alternative models": 73.0,
+      "Total training and evaluation": 482.9
+    },
+    {
+      "GLM tuning and full refit": 22.2,
+      "LGBM tuning and full refit": 143.9,
+      "Holdout diagnostics": 8.6,
+      "Feature ladder": 131.3,
+      "Future and random-row refits": 74.3,
+      "Alternative models": 72.7,
+      "Total training and evaluation": 454.3
+    }
+  ],
+  "maximum_absolute_holdout_prediction_difference": {
+    "glm": 0.0,
+    "lgbm": 0.0
+  }
+}
