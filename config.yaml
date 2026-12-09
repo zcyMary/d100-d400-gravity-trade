@@ -6,14 +6,12 @@ future_start: 2016
 bootstrap_repeats: 1000
 diagnostic_sample: 8000
 glm:
-  alpha: [0.0000001, 0.000001, 0.000003, 0.00001, 0.00003, 0.0001, 0.001, 0.01]
+  alpha: [0.00001, 0.0001, 0.001]
   l1_ratio: [0.7]
-  n_knots: [8, 12, 16, 20]
+  n_knots: [20, 30, 40]
 lgbm:
-  trials: 40
+  trials: 25
   pruning_startup_trials: 5
-  pruning_warmup_rounds: 100
-  pruning_interval: 25
   learning_rate: [0.01, 0.15]
   num_leaves: [31, 320]
   min_child_weight: [0.1, 256.0]

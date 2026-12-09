@@ -1,8 +1,10 @@
 """Exercise grouped splitting, Gaussian parameter routing, and scoring."""
 
+import ast
 from pathlib import Path
 
 import numpy as np
+import optuna
 import pandas as pd
 import pytest
 from glum import GeneralizedLinearRegressor
@@ -100,6 +102,20 @@ def test_tree_search_uses_grouped_early_stopping(
     assert repeated_result == result
     assert repeat_path.read_bytes() == out.read_bytes()
     np.testing.assert_array_equal(repeated_model.predict(data), model.predict(data))
+
+    def prune_second_trial(trial: optuna.Trial) -> bool:
+        return trial.number == 1
+
+    monkeypatch.setattr(optuna.Trial, "should_prune", prune_second_trial)
+    pruned_path = tmp_path / "cv-pruned.csv"
+    tune("LGBM", data, pruned_path)
+    trial_rows = pd.read_csv(pruned_path)
+    assert trial_rows.state.to_list() == ["COMPLETE", "PRUNED", "COMPLETE"]
+    assert trial_rows.user_attrs_fold_mse.map(
+        lambda value: len(ast.literal_eval(value))
+    ).to_list() == [3, 1, 3]
+    pruned = trial_rows.iloc[1]
+    assert pruned.value == ast.literal_eval(pruned.user_attrs_fold_mse)[0]
 
 
 def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> None:

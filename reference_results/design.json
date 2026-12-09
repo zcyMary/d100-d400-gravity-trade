@@ -9,31 +9,31 @@
       "parameters": {
         "alpha": 0.001,
         "l1_ratio": 0.7,
-        "n_knots": 20
+        "n_knots": 40
       },
-      "cv_mse": 5.663387438692311,
+      "cv_mse": 5.546522625625697,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.015257808482051183,
-        "num_leaves": 76,
-        "min_child_weight": 0.15774764641619093,
-        "min_child_samples": 178,
-        "n_estimators": 1463
+        "learning_rate": 0.04131213704269256,
+        "num_leaves": 77,
+        "min_child_weight": 0.7692992948487976,
+        "min_child_samples": 81,
+        "n_estimators": 1005
       },
-      "cv_mse": 4.387541246684059,
-      "optuna_trial": 1,
+      "cv_mse": 4.365345261217622,
+      "optuna_trial": 14,
       "early_stopping_fold_iterations": [
-        1463,
-        1077,
-        1683
+        1005,
+        805,
+        1018
       ],
       "iteration_cap": 3000,
-      "completed_trials": 11,
-      "attempted_trials": 40,
+      "completed_trials": 13,
+      "attempted_trials": 25,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285

@@ -32,8 +32,6 @@ class LightGBMSettings(StrictSettings):
 
     trials: PositiveInt
     pruning_startup_trials: Annotated[int, Field(ge=0)]
-    pruning_warmup_rounds: Annotated[int, Field(ge=0)]
-    pruning_interval: PositiveInt
     learning_rate: Annotated[list[PositiveFloat], Field(min_length=2, max_length=2)]
     num_leaves: Annotated[
         list[Annotated[int, Field(ge=2)]], Field(min_length=2, max_length=2)

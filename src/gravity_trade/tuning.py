@@ -1,7 +1,5 @@
 """Select model settings using only grouped training observations."""
 
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -153,8 +151,8 @@ def tune_trees(
     """Select settings with Optuna, then refit at the median stopping round.
 
     Trials run sequentially so TPE and pruning see trials in a fixed order.
-    The first fold supplies the pruning signal. After it completes, the
-    remaining folds can run concurrently and are scored in split order.
+    Each fold runs early stopping on its inner validation set. Optuna can
+    prune after observing outer validation scores, before starting another fold.
 
     Args:
         train: Prepared observations assigned to training.
@@ -171,13 +169,9 @@ def tune_trees(
     sampler = optuna.samplers.TPESampler(seed=SEED)
     pruner = optuna.pruners.MedianPruner(
         n_startup_trials=settings["pruning_startup_trials"],
-        n_warmup_steps=settings["pruning_warmup_rounds"],
-        interval_steps=settings["pruning_interval"],
+        n_warmup_steps=0,
     )
     study = optuna.create_study(direction="minimize", sampler=sampler, pruner=pruner)
-
-    threads = settings["threads"]
-    fold_workers = min(len(folds) - 1, threads)
 
     def objective(trial: optuna.Trial) -> float:
         """Execute the objective step.
@@ -202,37 +196,18 @@ def tune_trees(
             ),
         }
 
-        def prune(env: Any) -> None:
-            """Execute the prune step.
-
-            Args:
-                env: LightGBM callback state containing the current evaluation metrics.
-
-            Returns:
-                None.
-            """
-            if env.iteration % settings["pruning_interval"]:
-                return
-            trial.report(float(env.evaluation_result_list[0][2]), env.iteration)
-            if trial.should_prune():
-                raise optuna.TrialPruned(f"Pruned at tree {env.iteration + 1}")
-
-        def fit_fold(
-            fold: TreeFold, *, jobs: int, monitor: bool = False
-        ) -> tuple[float, int]:
+        def fit_fold(fold: TreeFold) -> tuple[float, int]:
             """Fit one fold and score its outer validation set.
 
             Args:
                 fold: Prepared fit, stopping, and outer validation matrices.
-                jobs: Fixed LightGBM thread count allocated to this fold.
-                monitor: Whether to report the trajectory to Optuna for pruning.
 
             Returns:
                 Outer log-trade MSE and the best boosting iteration.
             """
             x_fit, y_fit, x_stop, y_stop, x_val, y_val = fold
             model = clone(base[-1]).set_params(
-                n_estimators=settings["max_estimators"], n_jobs=jobs, **params
+                n_estimators=settings["max_estimators"], **params
             )
             callbacks: list[Any] = [
                 early_stopping(
@@ -241,8 +216,6 @@ def tune_trees(
                     verbose=False,
                 )
             ]
-            if monitor:
-                callbacks.append(prune)
             model.fit(
                 x_fit,
                 y_fit,
@@ -254,16 +227,18 @@ def tune_trees(
             error = float(np.mean((model.predict(x_val) - y_val.to_numpy()) ** 2))
             return error, int(model.best_iteration_)
 
-        first = fit_fold(folds[0], jobs=threads, monitor=True)
-        with ThreadPoolExecutor(max_workers=fold_workers) as executor:
-            score_fold = partial(fit_fold, jobs=threads // fold_workers)
-            remaining = list(executor.map(score_fold, folds[1:]))
-        scores = [first, *remaining]
-        errors = [error for error, _ in scores]
-        iterations = [iteration for _, iteration in scores]
-        trial.set_user_attr("fold_mse", errors)
-        trial.set_user_attr("fold_iterations", iterations)
-        return float(np.mean(errors))
+        errors, iterations = [], []
+        for step, fold in enumerate(folds):
+            error, best_iteration = fit_fold(fold)
+            errors.append(error)
+            iterations.append(best_iteration)
+            mean_error = float(np.mean(errors))
+            trial.report(mean_error, step=step)
+            trial.set_user_attr("fold_mse", errors.copy())
+            trial.set_user_attr("fold_iterations", iterations.copy())
+            if step + 1 < len(folds) and trial.should_prune():
+                raise optuna.TrialPruned(f"Pruned after {step + 1} folds")
+        return mean_error
 
     study.optimize(objective, n_trials=settings["trials"], n_jobs=1)
     study.trials_dataframe(

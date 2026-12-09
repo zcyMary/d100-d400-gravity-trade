@@ -36,8 +36,8 @@ Use `pixi run notebook` to open `notebooks/eda_cleaning.ipynb`. It reproduces th
 
 - **Data.** The target is positive directed BACI merchandise exports in current thousand USD, modelled on the natural-log scale. The reference sample covers 1996–2020. Source fields, units, definitions and construction steps are listed in the [feature dictionary](reference_results/features.csv). [CEPII Gravity V202211](https://www.cepii.fr/cepii/en/bdd_modele/bdd_modele_item.asp?id=8) · [Original CSV archive](https://www.cepii.fr/DATA_DOWNLOAD/gravity/data/Gravity_csv_V202211.zip)
 - **Holdout.** A seeded MD5 hash of the undirected `pair_id` assigns pairs to the main holdout. Adding rows or reordering the data leaves existing pairs' assignments intact. Both primary models tune on the same 40% sample of training pairs and refit on the full training set.
-- **Gaussian models.** The nonlinear GLM uses `glum.GeneralizedLinearRegressor(family="normal")`, cubic splines for continuous predictors, and one-hot year fixed effects. Grouped cross-validation selects the penalty, with alpha as low as 1e-7, and the knot count from 8, 12, 16, and 20. The L1 ratio stays at 0.7, the previous spline search winner. The linear GLM reference is independently tuned on the same groups and scored on the same holdout. Unseen years in the historical refit receive the all-zero fixed-effect encoding.
-- **Boosting.** Optuna searches LightGBM hyperparameters using pair-grouped outer folds and separate inner stopping sets. A median pruner uses the first inner validation trajectory, and every completed trial scores all outer folds. Each fold can train up to 3,000 boosting rounds. The final refit uses the winning trial's median best iteration. Optuna runs 40 trials sequentially. Within a trial, the first fold runs the pruning check and surviving trials can train the remaining folds concurrently. Scores are collected in fixed fold order. [Optuna reproducibility guidance](https://optuna.readthedocs.io/en/stable/faq.html#how-can-i-obtain-reproducible-optimization-results)
+- **Gaussian models.** The nonlinear GLM uses `glum.GeneralizedLinearRegressor(family="normal")`, cubic splines for continuous predictors, and one-hot year fixed effects. The nine grouped CV candidates combine three alpha values with 20, 30, or 40 knots at a fixed L1 ratio of 0.7. The linear GLM reference is independently tuned on the same groups and scored on the same holdout. Unseen years in the historical refit receive the all-zero fixed-effect encoding.
+- **Boosting.** Optuna runs 25 sequential TPE trials with pair-grouped outer folds. Each fold chooses its stopping iteration using a separate inner validation set. After a fold finishes, the median pruner compares running mean outer validation MSE at the same fold step. After the first five completed trials, it can skip any remaining folds for a weak trial. The final refit uses the winning trial’s median best iteration, with a 3,000-round cap per fold.
 - **Evaluation.** Log-scale MSE and signed error assess predictive accuracy. Normalized Gini measures ordering by weighting observations by actual positive trade amounts and dividing by the oracle ranking Gini. The Lorenz plot includes Core OLS, both primary models, Oracle and the random diagonal. The boosting replay records fit and validation MSE through the configured tree cap and marks both stopping thresholds.
 - **Robustness.** Feature-ladder reductions, constrained trees, and glum PPML fit on the same sampled training pairs used for tuning. Every row records its fit scope. The ladder endpoint reuses the full primary fit, so the endpoint gain combines a feature change with a training-size change. Historical and random-row refits reuse primary settings and the selected tree count. The historical refit only uses pre-2016 observations; the settings were selected on the main training period.
 
@@ -56,15 +56,25 @@ CEPII V202211 yielded 605,081 modelling rows across 19,806 undirected pairs. The
 | Training mean | -0.000 | 17.832 | 0.000 |
 | Year mean | 0.003 | 17.776 | 0.096 |
 | Core OLS | 0.616 | 6.840 | 0.963 |
-| GLM | 0.689 | 5.538 | 0.970 |
-| LGBM | 0.780 | 3.915 | 0.980 |
+| GLM | 0.694 | 5.453 | 0.970 |
+| LGBM | 0.785 | 3.825 | 0.981 |
 | Linear GLM | 0.661 | 6.037 | 0.966 |
 
-The GLM selected 20 knots with alpha 0.001. The best grouped validation MSE at each knot count was 5.773 at 8 knots, 5.737 at 12 knots, 5.699 at 16 knots, 5.663 at 20 knots. LightGBM completed 11 of 40 trials. Of the 20 additional trials, 5 completed and the best validation MSE among them was 4.404. LightGBM selected 1,463 trees. The best iterations across the three folds were 1,463, 1,077, 1,683 with a 3,000-round cap. On the diagnostic fold, the zero-delta early-stop decision was at round 1,498. Continuing the same fit reduced validation MSE from 4.470 to 4.407 at round 2,989.
+The GLM selected 40 knots with alpha 0.001. Best grouped validation MSE by knot count was 5.663 at 20 knots, 5.603 at 30 knots, 5.547 at 40 knots. The 30-to-40-knot improvement was 0.0568 CV MSE. The search caps the knot count at 40 to control runtime.
 
-On an Apple M5 Pro, training and evaluation took 14 minutes 7 seconds, including the learning-curve replay and DALEX check. Independent reproducibility checks shared the machine during this timing.
+LightGBM completed 13 of 25 trials and selected 1,005 trees. The counts below show pruned trials over proposed trials in each learning-rate band.
 
-Four full LightGBM searches and refits on this Mac, two each at 2 and 4 threads, produced identical trial proposals, pruning decisions, selected settings, tree splits, and holdout predictions. Leaf values and sampled SHAP contributions agreed to floating-point precision. [Reproducibility record](reference_results/reproducibility.json)
+| Learning rate | Prior per-iteration pruning | Current per-fold pruning |
+| --- | ---: | ---: |
+| Below 0.02 | 14/15 | 2/3 |
+| 0.02 to below 0.05 | 14/20 | 5/13 |
+| 0.05 and above | 1/5 | 5/9 |
+
+The lowest band has only 3 current proposals. The counts describe the realized search and its proposed learning rates.
+
+On an Apple M5 Pro, training and evaluation took 12 minutes 31 seconds, including the learning-curve replay and DALEX check.
+
+The [archived reproducibility check](reference_results/reproducibility.json) used the previous per-iteration pruning policy.
 
 The [reference outputs](reference_results/) include tuning scores, robustness checks and diagnostic figures. The [archived early-stopping ablation](reference_results/early_stopping_ablation.json) used the previous split and search. The [current stopping comparison](reference_results/learning_curve_stops.csv) uses the selected Optuna settings and a fixed validation fold. Fresh runs write to the local `results/` directory.
 

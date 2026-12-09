@@ -1,19 +1,19 @@
 {
   "platform": "Apple M5 Pro, macOS arm64, 15 cores",
-  "search": "Optuna TPE with grouped cross-validation and median pruning",
+  "search": "Sequential Optuna TPE with grouped outer-fold median pruning",
+  "trials": 25,
   "environment": {
     "OMP_NUM_THREADS": 4,
     "OPENBLAS_NUM_THREADS": 1
   },
   "seconds": {
-    "GLM tuning and full refit": 248.8,
-    "LGBM tuning and full refit": 398.5,
-    "Holdout diagnostics": 37.1,
-    "Feature ladder": 32.2,
-    "Future and random-row refits": 60.5,
-    "Alternative models": 19.0,
-    "Learning curve and DALEX check": 29.9,
-    "Total training and evaluation": 846.7
-  },
-  "timing_note": "Wall clock measured while independent reproducibility checks ran on the same computer."
+    "GLM tuning and full refit": 150.4,
+    "LGBM tuning and full refit": 427.4,
+    "Holdout diagnostics": 27.0,
+    "Feature ladder": 28.9,
+    "Future and random-row refits": 64.8,
+    "Alternative models": 11.5,
+    "Learning curve and DALEX check": 27.7,
+    "Total training and evaluation": 751.3
+  }
 }
