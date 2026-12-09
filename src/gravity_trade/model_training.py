@@ -99,7 +99,7 @@ def main() -> None:
                 key.removeprefix("estimator__"): value
                 for key, value in search.best_params_.items()
             },
-            "cv_mse": -search.best_score_,
+            "cv_mse": float(-search.best_score_),
         }
         joblib.dump(search.best_estimator_, out / f"{name.lower()}.joblib", compress=3)
         pd.DataFrame(search.cv_results_).to_csv(
@@ -115,10 +115,10 @@ def main() -> None:
                 "seed": SEED,
                 "train_rows": len(train),
                 "test_rows": len(test),
-                "train_pairs": train.pair_id.nunique(),
-                "test_pairs": test.pair_id.nunique(),
+                "train_pairs": int(train.pair_id.nunique()),
+                "test_pairs": int(test.pair_id.nunique()),
                 "chosen": chosen,
-                "economies": pd.unique(pd.concat([data.iso3_o, data.iso3_d])).size,
+                "economies": int(pd.concat([data.iso3_o, data.iso3_d]).nunique()),
             },
             indent=2,
         )

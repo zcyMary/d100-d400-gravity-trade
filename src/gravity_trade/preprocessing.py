@@ -85,13 +85,24 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     )
 
 
+def feature_dictionary(data: pd.DataFrame) -> pd.DataFrame:
+    """Describe each model input and record the share missing after cleaning."""
+    features = data[FEATURES]
+    return pd.DataFrame(
+        {
+            "dtype": features.dtypes.astype(str),
+            "missing_share": features.isna().mean(),
+        }
+    )
+
+
 def main() -> None:
     """Write the Parquet, cleaning audit and feature manifest."""
     data, audit = clean(load_data())
     Path("results").mkdir(exist_ok=True)
     data.to_parquet("data/gravity.parquet", index=False)
     audit.rename("rows").to_csv("results/cleaning.csv")
-    data[FEATURES].dtypes.astype(str).rename("dtype").to_csv("results/features.csv")
+    feature_dictionary(data).to_csv("results/features.csv")
     print(audit.to_string())
 
 
