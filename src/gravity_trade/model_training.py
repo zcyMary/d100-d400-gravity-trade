@@ -40,6 +40,16 @@ GRIDS = {
 }
 
 
+def estimator_grid(name: str) -> list[dict[str, list[float]]]:
+    """Address estimator parameters through their pipeline step."""
+    grid = GRIDS[name]
+    candidates = [grid] if isinstance(grid, dict) else grid
+    return [
+        {f"estimator__{key}": values for key, values in candidate.items()}
+        for candidate in candidates
+    ]
+
+
 def score(y: pd.Series, pred: np.ndarray) -> dict[str, float]:
     """Summarize errors in natural log units and signed prediction bias."""
     mse = mean_squared_error(y, pred)
@@ -73,10 +83,10 @@ def main() -> None:
         .to_numpy()
     )
     predictions["Core OLS"] = pipeline("OLS", CORE).fit(train, y).predict(test)
-    for name, grid in GRIDS.items():
+    for name in GRIDS:
         search = GridSearchCV(
             pipeline(name, FEATURES),
-            grid,
+            estimator_grid(name),
             cv=GroupKFold(3, shuffle=True, random_state=SEED),
             scoring="neg_mean_squared_error",
             error_score="raise",
@@ -85,7 +95,10 @@ def main() -> None:
         fitted[name] = search.best_estimator_
         predictions[name] = search.predict(test)
         chosen[name] = {
-            "parameters": search.best_params_,
+            "parameters": {
+                key.removeprefix("estimator__"): value
+                for key, value in search.best_params_.items()
+            },
             "cv_mse": -search.best_score_,
         }
         joblib.dump(search.best_estimator_, out / f"{name.lower()}.joblib", compress=3)
@@ -133,7 +146,7 @@ def main() -> None:
         # Tune again using only pre-2016 observations for genuine temporal extrapolation.
         temporal = GridSearchCV(
             pipeline(name, FEATURES),
-            GRIDS[name],
+            estimator_grid(name),
             scoring="neg_mean_squared_error",
             cv=GroupKFold(3, shuffle=True, random_state=SEED),
             error_score="raise",
