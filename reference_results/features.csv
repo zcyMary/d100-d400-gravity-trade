@@ -2,8 +2,8 @@
 pair_id,Undirected country pair key,ISO3 pair,"iso3_o, iso3_d",Sort the two codes and join them with a pipe.,str,0.0,prepared
 tradeflow_baci,Observed positive bilateral merchandise exports,current thousand USD,tradeflow_baci,Keep positive observed directed exports.,float64,0.0,prepared
 log_trade,Prediction target on the log scale,natural log of current thousand USD,tradeflow_baci,Take the natural logarithm of positive exports.,float64,0.0,prepared
-iso3_o,Exporter ISO3 identifier,ISO3 code,iso3_o,Preserve the source code for grouping and remoteness.,str,0.0,prepared
-iso3_d,Importer ISO3 identifier,ISO3 code,iso3_d,Preserve the source code for grouping and remoteness.,str,0.0,prepared
+iso3_o,Exporter ISO3 identifier,ISO3 code,iso3_o,"Retain the source code for grouping, LightGBM remoteness, and fold-fitted Gaussian country indicators.",str,0.0,prepared
+iso3_d,Importer ISO3 identifier,ISO3 code,iso3_d,"Retain the source code for grouping, LightGBM remoteness, and fold-fitted Gaussian country indicators.",str,0.0,prepared
 log_gdp_o_lag,Exporter gross domestic product in the prior year,natural log of current thousand USD,"gdp_o, country_id_o, year",Match the country ID and exact prior calendar year; log positive GDP.,float64,0.0,prepared
 log_gdp_d_lag,Importer gross domestic product in the prior year,natural log of current thousand USD,"gdp_d, country_id_d, year",Match the country ID and exact prior calendar year; log positive GDP.,float64,0.0,prepared
 log_dist,Bilateral geographic distance,natural log of km,dist,Take the natural logarithm of positive distance.,float64,0.0,prepared

@@ -229,9 +229,9 @@ def plot_pdp(grid: pd.DataFrame, out: Path, ice: pd.DataFrame | None = None) -> 
                     alpha=0.22,
                     color=COLORS[1],
                 )
-        for color, (name, group) in zip(
-            COLORS, rows.groupby("model", sort=False), strict=True
-        ):
+        endpoints = rows.groupby("model")["mean"].last()
+        for name, group in rows.groupby("model", sort=False):
+            color = COLORS[1] if name == "LGBM" else COLORS[0]
             values = pd.to_numeric(group.value, errors="coerce")
             numeric = values.notna().all()
             ax.plot(
@@ -242,13 +242,16 @@ def plot_pdp(grid: pd.DataFrame, out: Path, ice: pd.DataFrame | None = None) -> 
                 linestyle="-" if numeric else "none",
             )
             if numeric:
+                above = len(endpoints) == 1 or name == endpoints.idxmax()
                 ax.annotate(
                     name,
                     (values.iloc[-1], group["mean"].iloc[-1]),
+                    xytext=(0, 3 if above else -3),
+                    textcoords="offset points",
                     fontsize=7,
                     color=color,
                     ha="right",
-                    va="bottom",
+                    va="bottom" if above else "top",
                 )
         if not numeric:
             ax.tick_params(axis="x", labelrotation=25)
@@ -564,7 +567,8 @@ def plot_remoteness_ale(out: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True, layout="constrained")
     for ax, feature in zip(axes, ("remoteness_o", "remoteness_d"), strict=True):
         frame = effects.loc[effects.feature.eq(feature)]
-        for color, (name, curve) in zip(COLORS, frame.groupby("model", sort=False)):
+        for name, curve in frame.groupby("model", sort=False):
+            color = COLORS[1] if name == "LGBM" else COLORS[0]
             ax.plot(curve.value, curve.effect, ".-", color=color)
             endpoint = curve.iloc[-1]
             ax.annotate(

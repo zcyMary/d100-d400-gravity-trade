@@ -17,7 +17,7 @@ from sklearn.pipeline import Pipeline
 
 from gravity_trade.config import CONFIG, SEED
 from gravity_trade.models import pipeline
-from gravity_trade.preprocessing import FEATURES
+from gravity_trade.preprocessing import FEATURES, GLM_FEATURES
 
 
 def estimator_grid(name: str = "GLM") -> dict[str, Any]:
@@ -76,7 +76,7 @@ def tune(
     )
     cv = GroupKFold(CONFIG["folds"], shuffle=True, random_state=SEED)
     if name in {"GLM", "GLM-linear"}:
-        base = pipeline(name, FEATURES)
+        base = pipeline(name, GLM_FEATURES)
         search = GridSearchCV(
             base,
             estimator_grid(name),

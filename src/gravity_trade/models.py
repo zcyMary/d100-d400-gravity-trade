@@ -43,7 +43,7 @@ def pipeline(
     Returns:
         An unfitted estimator pipeline with fold-local feature processing.
     """
-    validate_features(features)
+    validate_features(features, model_name=name)
     if name not in {"LGBM", "GLM", "GLM-linear", "OLS", "PPML"}:
         raise ValueError(f"Unknown model: {name}")
     continuous = {

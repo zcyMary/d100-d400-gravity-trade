@@ -23,6 +23,7 @@ from gravity_trade.preprocessing import (
     CONTEXT,
     CORE,
     FEATURES,
+    GLM_FEATURES,
     LINKS,
     POLICIES,
 )
@@ -155,7 +156,11 @@ def feature_ladder(
         *rows,
         {
             "model": name,
-            "features": "+ Remoteness",
+            "features": (
+                "+ Exporter and importer fixed effects"
+                if name == "GLM"
+                else "+ Remoteness"
+            ),
             "train_scope": "Full primary fit (reused)",
             "train_rows": len(train),
             "train_pairs": int(train.pair_id.nunique()),
@@ -188,10 +193,11 @@ def split_sensitivity(
     )
     rows = []
     for name in MODELS:
-        temporal = pipeline(name, FEATURES, **chosen[name]["parameters"]).fit(
+        features = GLM_FEATURES if name == "GLM" else FEATURES
+        temporal = pipeline(name, features, **chosen[name]["parameters"]).fit(
             earlier, earlier.log_trade
         )
-        random_row = pipeline(name, FEATURES, **chosen[name]["parameters"]).fit(
+        random_row = pipeline(name, features, **chosen[name]["parameters"]).fit(
             row_train, row_train.log_trade
         )
         for label, model, frame in (

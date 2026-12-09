@@ -22,7 +22,9 @@ from gravity_trade.plotting import (
 from gravity_trade.preprocessing import (
     CONTEXT,
     CORE,
+    COUNTRY_EFFECTS,
     FEATURES,
+    GLM_FEATURES,
     LINKS,
     MULTILATERAL,
     POLICIES,
@@ -183,21 +185,27 @@ def importance_tables(
     individual = {}
     grouped = []
     for name, model in fitted.items():
+        columns = GLM_FEATURES if name == "GLM" else FEATURES
         result = permutation_importance(
             model,
-            sample[FEATURES],
+            sample[columns],
             sample.log_trade,
             n_repeats=3,
             random_state=SEED,
             scoring="neg_mean_squared_error",
         )
-        individual[name] = pd.Series(result.importances_mean, index=FEATURES)
+        individual[name] = pd.Series(result.importances_mean, index=columns)
         base = score(sample.log_trade, model.predict(sample))["mse"]
+        multilateral = (
+            ("Exporter and importer fixed effects", COUNTRY_EFFECTS)
+            if name == "GLM"
+            else ("Remoteness", MULTILATERAL)
+        )
         blocks = (
             ("Core", CORE),
             ("Links", LINKS),
             ("Policy", POLICIES),
-            ("Remoteness", MULTILATERAL),
+            multilateral,
             ("Context", CONTEXT),
         )
         for block, features in blocks:
@@ -307,11 +315,20 @@ def diagnostics(
     raw_sample = test.sample(
         min(len(test), CONFIG["diagnostic_sample"]), random_state=SEED
     )
-    # Both models learn the same fold-local mapping on the same final training pairs.
-    sample = fitted["GLM"].named_steps["remoteness"].transform(raw_sample)
+    sample = fitted["LGBM"].named_steps["remoteness"].transform(raw_sample)
     predictors = {name: model[1:] for name, model in fitted.items()}
     importance = importance_tables(sample, predictors, out, rng)
-    grid = dependence(sample, predictors, importance.head(5).index.to_list())
+    grid = pd.concat(
+        [
+            dependence(
+                sample,
+                {"LGBM": predictors["LGBM"]} if feature in MULTILATERAL else predictors,
+                [feature],
+            )
+            for feature in importance.head(5).index
+        ],
+        ignore_index=True,
+    )
     grid.to_csv(out / "pdp.csv", index=False)
     detail = sample.sample(min(len(sample), 8), random_state=SEED)
     ice_rows: list[dict[str, Any]] = []
@@ -354,7 +371,7 @@ def diagnostics(
     )
     pd.concat(
         [
-            accumulated_local_effects(sample, predictors, feature)
+            accumulated_local_effects(sample, {"LGBM": predictors["LGBM"]}, feature)
             for feature in MULTILATERAL
         ]
     ).to_csv(out / "ale_remoteness.csv", index=False)

@@ -54,6 +54,32 @@ def test_reject_leaking_feature(feature: str) -> None:
         validate_features([*CORE, feature])
 
 
+@pytest.mark.parametrize("name", ["GLM", "GLM-linear"])
+def test_gaussian_country_effects_ignore_unseen_countries(name: str) -> None:
+    """Fit role-specific country indicators and predict on unseen countries."""
+    data = pd.DataFrame(
+        {
+            "iso3_o": ["AAA", "AAA", "BBB", "BBB"],
+            "iso3_d": ["CCC", "DDD", "CCC", "DDD"],
+        }
+    )
+    model = pipeline(name, ["iso3_o", "iso3_d"], alpha=0.001).fit(
+        data, np.array([1.0, 2.0, 3.0, 4.0])
+    )
+    encoder = model.named_steps["features"].named_transformers_["category"]
+    unknown = pd.DataFrame({"iso3_o": ["XXX"], "iso3_d": ["YYY"]})
+    assert encoder.transform(unknown).nnz == 0
+    assert np.isfinite(model.predict(unknown)).all()
+    with pytest.raises(ValueError, match="pair_id"):
+        pipeline(name, ["iso3_o", "pair_id"])
+
+
+def test_lightgbm_cannot_include_country_codes() -> None:
+    """Keep direct country identifiers out of the tree feature allowlist."""
+    with pytest.raises(ValueError, match="iso3_o"):
+        pipeline("LGBM", ["iso3_o"])
+
+
 def test_score() -> None:
     """Check signed bias and losses against a hand-calculated case."""
     result = score(pd.Series([1.0, 3.0]), np.array([2.0, 3.0]))
@@ -100,7 +126,15 @@ def test_tree_search_uses_grouped_early_stopping(
     repeat_path = tmp_path / "cv-four-threads.csv"
     repeated_model, repeated_result = tune("LGBM", data, repeat_path)
     assert repeated_result == result
-    assert repeat_path.read_bytes() == out.read_bytes()
+    # A tied loss can shift the best round of a non-winning constant fit.
+    repeat_details = pd.read_csv(repeat_path)
+    fold_fields = ["user_attrs_fold_iterations", "user_attrs_fold_mse"]
+    pd.testing.assert_frame_equal(
+        repeat_details.drop(columns=fold_fields),
+        details.drop(columns=fold_fields),
+        atol=1e-12,
+        rtol=0,
+    )
     np.testing.assert_array_equal(repeated_model.predict(data), model.predict(data))
 
     def prune_second_trial(trial: optuna.Trial) -> bool:

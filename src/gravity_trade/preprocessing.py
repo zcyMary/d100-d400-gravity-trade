@@ -13,7 +13,9 @@ POLICIES = POLICY
 MULTILATERAL = ["remoteness_o", "remoteness_d"]
 CONTEXT = ["year", "log_pop_o_lag", "log_pop_d_lag"]
 FEATURES = CORE + LINKS + POLICIES + MULTILATERAL + CONTEXT
-CATEGORICAL = ["iso3_o", "iso3_d", "legal_new_o", "legal_new_d", "rta_type"]
+COUNTRY_EFFECTS = ["iso3_o", "iso3_d"]
+GLM_FEATURES = CORE + LINKS + POLICIES + CONTEXT + COUNTRY_EFFECTS
+CATEGORICAL = [*COUNTRY_EFFECTS, "legal_new_o", "legal_new_d", "rta_type"]
 
 
 def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
@@ -21,7 +23,7 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
 
     The input includes 1995 for exact calendar lags. The returned audit counts
     rows after each filter. Country IDs remain available for fold-local
-    remoteness estimation and never enter the estimator directly.
+    remoteness estimation and Gaussian country fixed effects.
 
     Args:
         raw: Raw CEPII country-pair-year records.
@@ -99,22 +101,24 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     return data[columns], pd.Series(counts)
 
 
-def validate_features(features: list[str]) -> None:
+def validate_features(features: list[str], *, model_name: str | None = None) -> None:
     """Raise when model inputs fall outside the prediction feature allowlist.
 
     Args:
         features: Names of the predictors to include, in order.
+        model_name: Pipeline requesting the features, if known.
 
     Returns:
         None.
     """
+    allowed = GLM_FEATURES if model_name in {"GLM", "GLM-linear"} else FEATURES
     leaked = {
         name
         for name in features
-        if name in {"pair_id", "iso3_o", "iso3_d", "log_trade", "scaled_sci_2021"}
+        if name in {"pair_id", "log_trade", "scaled_sci_2021"}
         or name.startswith(("tradeflow", "manuf_", "gdp_source", "country_"))
     }
-    forbidden = leaked | (set(features) - set(FEATURES))
+    forbidden = leaked | (set(features) - set(allowed))
     if forbidden:
         raise ValueError(f"Unexpected or leaking predictors: {sorted(forbidden)}")
 

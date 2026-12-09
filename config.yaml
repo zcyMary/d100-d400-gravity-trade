@@ -8,7 +8,7 @@ diagnostic_sample: 8000
 glm:
   alpha: [0.00001, 0.0001, 0.001]
   l1_ratio: [0.7]
-  n_knots: [20, 30, 40]
+  n_knots: [5, 10, 20]
 lgbm:
   trials: 25
   pruning_startup_trials: 5

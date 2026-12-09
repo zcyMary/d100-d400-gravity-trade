@@ -36,31 +36,31 @@ Use `pixi run notebook` to open `notebooks/eda_cleaning.ipynb`. It reproduces th
 
 - **Data.** The target is positive directed BACI merchandise exports in current thousand USD, modelled on the natural-log scale. The reference sample covers 1996–2020. Source fields, units, definitions and construction steps are listed in the [feature dictionary](reference_results/features.csv). [CEPII Gravity V202211](https://www.cepii.fr/cepii/en/bdd_modele/bdd_modele_item.asp?id=8) · [Original CSV archive](https://www.cepii.fr/DATA_DOWNLOAD/gravity/data/Gravity_csv_V202211.zip)
 - **Holdout.** A seeded MD5 hash of the undirected `pair_id` assigns pairs to the main holdout. Adding rows or reordering the data leaves existing pairs' assignments intact. Both primary models tune on the same 40% sample of training pairs and refit on the full training set.
-- **Gaussian models.** The nonlinear GLM uses `glum.GeneralizedLinearRegressor(family="normal")`, cubic splines for continuous predictors, and one-hot year fixed effects. The nine grouped CV candidates combine three alpha values with 20, 30, or 40 knots at a fixed L1 ratio of 0.7. The linear GLM reference is independently tuned on the same groups and scored on the same holdout. Unseen years in the historical refit receive the all-zero fixed-effect encoding.
+- **Gaussian models.** Both GLMs use regularized exporter and importer fixed effects to capture persistent country-specific trade differences. LightGBM represents those differences with fold-trained numeric remoteness indices, which are available for local-effects plots. The spline GLM also uses cubic splines and year fixed effects. The linear comparator uses the same predictor columns with a linear year term. The nine grouped CV candidates for the spline GLM use 5, 10, or 20 knots and three alpha values at a fixed L1 ratio of 0.7. The encoder learns categories on the fitting fold and gives unseen country codes an all-zero indicator block for that role. Time-varying multilateral resistance in structural panel gravity is usually handled with country-by-time effects. [WTO structural gravity guide](https://www.wto.org/english/res_e/booksp_e/advancedwtounctad2016_e.pdf#page=28)
 - **Boosting.** Optuna runs 25 sequential TPE trials with pair-grouped outer folds. Each fold chooses its stopping iteration using a separate inner validation set. After a fold finishes, the median pruner compares running mean outer validation MSE at the same fold step. After the first five completed trials, it can skip any remaining folds for a weak trial. The final refit uses the winning trial’s median best iteration, with a 3,000-round cap per fold.
 - **Evaluation.** Log-scale MSE and signed error assess predictive accuracy. Normalized Gini measures ordering by weighting observations by actual positive trade amounts and dividing by the oracle ranking Gini. The Lorenz plot includes Core OLS, both primary models, Oracle and the random diagonal. The boosting replay records fit and validation MSE through the configured tree cap and marks both stopping thresholds.
 - **Robustness.** Feature-ladder reductions, constrained trees, and glum PPML fit on the same sampled training pairs used for tuning. Every row records its fit scope. The ladder endpoint reuses the full primary fit, so the endpoint gain combines a feature change with a training-size change. Historical and random-row refits reuse primary settings and the selected tree count. The historical refit only uses pre-2016 observations; the settings were selected on the main training period.
 
 ## Diagnostics and tracking
 
-The versioned diagnostics include calibration, permutation losses, PDP with individual curves, distance and remoteness ALE, native LightGBM TreeSHAP, and paired bootstrap uncertainty. The DALEX check uses the same 2,000 observations and distance grid as the hand-written PDP. The notebook also examines the distance bump using lagged GDP-product tertiles on training pairs.
+The versioned diagnostics include calibration, permutation losses, PDP with individual curves, distance ALE for both primary models, remoteness ALE for LightGBM, native LightGBM TreeSHAP, and paired bootstrap uncertainty. The DALEX check uses the same 2,000 observations and distance grid as the hand-written PDP. The notebook also examines the distance bump using lagged GDP-product tertiles on training pairs.
 
 For local MLflow logging, run `pixi run --environment tracking train-tracked`. This records the parameters, metrics and fitted model files in a SQLite store under `results/`. Use `pixi run --environment tracking track` to register an already completed run. [MLflow Tracking](https://mlflow.org/docs/latest/tracking/)
 
 ## Reference run
 
-CEPII V202211 yielded 605,081 modelling rows across 19,806 undirected pairs. The MD5 holdout contains 119,796 rows across 3,917 unseen pairs. The linear GLM comparison uses this same holdout.
+CEPII V202211 yielded 605,081 modelling rows across 19,806 undirected pairs. The MD5 holdout contains 119,796 rows across 3,917 unseen pairs. Both GLMs use this same holdout. Every holdout exporter and importer was observed in its respective role during training, so this split evaluates new pairs of known economies.
 
 | Model | Holdout R² | Log MSE | Normalized Gini |
 | --- | ---: | ---: | ---: |
 | Training mean | -0.000 | 17.832 | 0.000 |
 | Year mean | 0.003 | 17.776 | 0.096 |
 | Core OLS | 0.616 | 6.840 | 0.963 |
-| GLM | 0.694 | 5.453 | 0.970 |
+| GLM | 0.735 | 4.729 | 0.968 |
 | LGBM | 0.785 | 3.825 | 0.981 |
-| Linear GLM | 0.661 | 6.037 | 0.966 |
+| Linear GLM | 0.732 | 4.770 | 0.968 |
 
-The GLM selected 40 knots with alpha 0.001. Best grouped validation MSE by knot count was 5.663 at 20 knots, 5.603 at 30 knots, 5.547 at 40 knots. The 30-to-40-knot improvement was 0.0568 CV MSE. The search caps the knot count at 40 to control runtime.
+The spline GLM selected 5 knots and alpha 1e-05, with grouped CV MSE 4.7916. The previous remoteness GLM scored 5.5465 on the same grouped validation sample. At alpha 0.0001, the validation MSEs were 4.7945 at 5 knots, 4.7932 at 10 knots, 4.8030 at 20 knots. The lowest score at that alpha was at 10 knots. The joint grid favored 5 knots with weaker penalization.
 
 LightGBM completed 13 of 25 trials and selected 1,005 trees. The counts below show pruned trials over proposed trials in each learning-rate band.
 
@@ -72,7 +72,7 @@ LightGBM completed 13 of 25 trials and selected 1,005 trees. The counts below sh
 
 The lowest band has only 3 current proposals. The counts describe the realized search and its proposed learning rates.
 
-On an Apple M5 Pro, training and evaluation took 12 minutes 31 seconds, including the learning-curve replay and DALEX check.
+On an Apple M5 Pro, training and evaluation took 10 minutes 17 seconds, including 69.0 seconds for spline GLM tuning and refit. The total includes the learning-curve replay and DALEX check.
 
 The [archived reproducibility check](reference_results/reproducibility.json) used the previous per-iteration pruning policy.
 

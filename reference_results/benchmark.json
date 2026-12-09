@@ -1,19 +1,19 @@
 {
   "platform": "Apple M5 Pro, macOS arm64, 15 cores",
-  "search": "Sequential Optuna TPE with grouped outer-fold median pruning",
+  "search": "Nine spline GLM settings and sequential Optuna TPE with grouped outer-fold median pruning",
   "trials": 25,
   "environment": {
     "OMP_NUM_THREADS": 4,
     "OPENBLAS_NUM_THREADS": 1
   },
   "seconds": {
-    "GLM tuning and full refit": 150.4,
-    "LGBM tuning and full refit": 427.4,
-    "Holdout diagnostics": 27.0,
-    "Feature ladder": 28.9,
-    "Future and random-row refits": 64.8,
-    "Alternative models": 11.5,
-    "Learning curve and DALEX check": 27.7,
-    "Total training and evaluation": 751.3
+    "GLM tuning and full refit": 69.0,
+    "LGBM tuning and full refit": 425.1,
+    "Holdout diagnostics": 18.1,
+    "Feature ladder": 17.5,
+    "Future and random-row refits": 36.0,
+    "Alternative models": 11.4,
+    "Learning curve and DALEX check": 27.3,
+    "Total training and evaluation": 617.4
   }
 }

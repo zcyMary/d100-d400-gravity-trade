@@ -12,13 +12,13 @@ FEATURE_METADATA = {
         "Exporter ISO3 identifier",
         "ISO3 code",
         "iso3_o",
-        "Preserve the source code for grouping and remoteness.",
+        "Retain the source code for grouping, LightGBM remoteness, and fold-fitted Gaussian country indicators.",
     ),
     "iso3_d": (
         "Importer ISO3 identifier",
         "ISO3 code",
         "iso3_d",
-        "Preserve the source code for grouping and remoteness.",
+        "Retain the source code for grouping, LightGBM remoteness, and fold-fitted Gaussian country indicators.",
     ),
     "tradeflow_baci": (
         "Observed positive bilateral merchandise exports",

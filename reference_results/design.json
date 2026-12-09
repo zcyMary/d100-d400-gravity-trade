@@ -7,11 +7,11 @@
   "chosen": {
     "GLM": {
       "parameters": {
-        "alpha": 0.001,
+        "alpha": 1e-05,
         "l1_ratio": 0.7,
-        "n_knots": 40
+        "n_knots": 5
       },
-      "cv_mse": 5.546522625625697,
+      "cv_mse": 4.791613728680418,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285
@@ -41,10 +41,10 @@
   },
   "linear_glm_comparison": {
     "parameters": {
-      "alpha": 0.001,
+      "alpha": 0.0001,
       "l1_ratio": 0.7
     },
-    "cv_mse": 6.067190400974721,
+    "cv_mse": 4.835345856605926,
     "tuning_rows": 194263,
     "tuning_pairs": 6355,
     "refit_rows": 485285
