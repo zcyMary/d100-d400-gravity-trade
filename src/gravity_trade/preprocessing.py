@@ -1,23 +1,27 @@
 """Build the intensive-margin sample and an auditable feature allowlist."""
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
 from gravity_trade.data import GEOGRAPHY, MACRO, POLICY, SIDES, load_data
+from gravity_trade.paths import PREPARED, RESULTS
 
 CORE = ["log_gdp_o_lag", "log_gdp_d_lag", "log_dist"]
-LINKS = [*GEOGRAPHY, "log_distw_harmonic", "time_gap", "legal_new_o", "legal_new_d"]
+LINKS = [*GEOGRAPHY, "time_gap", "legal_new_o", "legal_new_d"]
 POLICIES = POLICY
-MULTILATERAL = ["iso3_o", "iso3_d"]
+MULTILATERAL = ["remoteness_o", "remoteness_d"]
 CONTEXT = ["year", "log_pop_o_lag", "log_pop_d_lag"]
 FEATURES = CORE + LINKS + POLICIES + MULTILATERAL + CONTEXT
 CATEGORICAL = ["iso3_o", "iso3_d", "legal_new_o", "legal_new_d", "rta_type"]
 
 
 def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
-    """Use exact calendar lags and retain observed positive BACI flows."""
+    """Clean the raw CEPII frame and return modelling rows plus row counts.
+
+    The input includes 1995 for exact calendar lags. The returned audit counts
+    rows after each filter. Country IDs remain available for fold-local
+    remoteness estimation and never enter the estimator directly.
+    """
     counts = {"years_1995_2020": len(raw)}
     data = raw.loc[
         raw.country_exists_o.eq(1)
@@ -61,8 +65,7 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
             data[f"log_{name}_{side}_lag"] = np.log(values.where(values.gt(0)))
     data = data.dropna(subset=CORE[:2]).copy()
     counts["positive_lagged_gdp"] = len(data)
-    for name in ("dist", "distw_harmonic"):
-        data[f"log_{name}"] = np.log(data[name].where(data[name].gt(0)))
+    data["log_dist"] = np.log(data.dist.where(data.dist.gt(0)))
     data["log_trade"] = np.log(data.tradeflow_baci)
     data["time_gap"] = (data.gmt_offset_2020_o - data.gmt_offset_2020_d).abs()
     origin, dest = data.iso3_o.astype(str), data.iso3_d.astype(str)
@@ -76,18 +79,29 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
             .fillna("none" if category == "rta_type" else "unknown")
             .astype(str)
         )
-    assert not any(
-        name.startswith(("tradeflow", "manuf_", "gdp_source", "country_", "scaled_sci"))
-        for name in FEATURES
-    )
-    return data[["pair_id", "tradeflow_baci", "log_trade", *FEATURES]], pd.Series(
-        counts
-    )
+    validate_features(FEATURES)
+    observed_features = [name for name in FEATURES if name not in MULTILATERAL]
+    columns = [
+        "pair_id",
+        "tradeflow_baci",
+        "log_trade",
+        "iso3_o",
+        "iso3_d",
+        *observed_features,
+    ]
+    return data[columns], pd.Series(counts)
+
+
+def validate_features(features: list[str]) -> None:
+    """Raise when model inputs fall outside the prediction feature allowlist."""
+    forbidden = set(features) - set(FEATURES)
+    if forbidden:
+        raise ValueError(f"Unexpected or leaking predictors: {sorted(forbidden)}")
 
 
 def feature_dictionary(data: pd.DataFrame) -> pd.DataFrame:
     """Describe each model input and record the share missing after cleaning."""
-    features = data[FEATURES]
+    features = data[[name for name in FEATURES if name in data]]
     return pd.DataFrame(
         {
             "dtype": features.dtypes.astype(str),
@@ -99,10 +113,10 @@ def feature_dictionary(data: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     """Write the Parquet, cleaning audit and feature manifest."""
     data, audit = clean(load_data())
-    Path("results").mkdir(exist_ok=True)
-    data.to_parquet("data/gravity.parquet", index=False)
-    audit.rename("rows").to_csv("results/cleaning.csv")
-    feature_dictionary(data).to_csv("results/features.csv")
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    data.to_parquet(PREPARED, index=False)
+    audit.rename("rows").to_csv(RESULTS / "cleaning.csv")
+    feature_dictionary(data).to_csv(RESULTS / "features.csv")
     print(audit.to_string())
 
 

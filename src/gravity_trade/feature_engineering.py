@@ -12,7 +12,11 @@ class RemotenessTransformer(TransformerMixin, BaseEstimator):
     """Map countries to GDP-weighted log distance among observed training links."""
 
     def fit(self, X: pd.DataFrame, y: object = None) -> Self:
-        """Pool both directions and estimate a common country mapping."""
+        """Learn a GDP-weighted country mapping from training rows X.
+
+        Each partner-year contributes once per distinct link across directions.
+        The response y is unused. Returns the fitted transformer.
+        """
         links = (
             pd.concat(
                 [
@@ -41,7 +45,11 @@ class RemotenessTransformer(TransformerMixin, BaseEstimator):
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
-        """Add two numeric mappings and use the training median for unknown IDs."""
+        """Return X with exporter and importer remoteness columns.
+
+        The fitted country median is used for IDs absent from training.
+        The order and index of X are preserved.
+        """
         check_is_fitted(self, ["mapping_", "fallback_"])
         return X.assign(
             remoteness_o=X.iso3_o.map(self.mapping_).fillna(self.fallback_),

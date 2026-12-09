@@ -11,3 +11,28 @@ repos:
         entry: ruff format --check
         language: system
         types: [python]
+      - id: mypy
+        name: Type checks
+        entry: mypy src
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: nbstripout
+        name: Check for notebook outputs
+        entry: nbstripout --verify
+        language: system
+        types: [jupyter]
+      - id: trailing-whitespace
+        name: Trim trailing whitespace
+        entry: trailing-whitespace-fixer
+        language: system
+        types: [text]
+      - id: end-of-file-fixer
+        name: Check final newline
+        entry: end-of-file-fixer
+        language: system
+        types: [text]
+      - id: large-files
+        name: Reject files larger than 5 MB
+        entry: check-added-large-files --maxkb=5120 --enforce-all
+        language: system

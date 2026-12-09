@@ -7,3 +7,6 @@ data/
 results/
 .ipynb_checkpoints/
 *.pdf
+
+.mypy_cache/
+results-v2/

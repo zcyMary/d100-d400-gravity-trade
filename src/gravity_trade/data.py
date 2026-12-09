@@ -7,6 +7,8 @@ from zipfile import ZipFile
 
 import pandas as pd
 
+from gravity_trade.paths import RAW
+
 RELEASE = "Gravity_csv_V202211.zip"
 URL = "https://www.cepii.fr/DATA_DOWNLOAD/gravity/data/" + RELEASE
 SHA256 = "7ffea0510a536587f2f9295bbafef4a312a36b366acc256eb6d9770fe35e44b1"
@@ -33,7 +35,6 @@ COLUMNS = [
     "year",
     "tradeflow_baci",
     "dist",
-    "distw_harmonic",
     *GEOGRAPHY,
     *POLICY,
     *[
@@ -53,10 +54,15 @@ COLUMNS = [
 
 def load_data(
     years: tuple[int, int] = (1995, 2020),
-    raw_dir: Path = Path("data/raw"),
+    raw_dir: Path = RAW,
     force_download: bool = False,
 ) -> pd.DataFrame:
-    """Read selected columns and inclusive years, verifying the upstream archive."""
+    """Return raw CEPII observations for the inclusive year interval.
+
+    years supplies the first and last calendar years. raw_dir contains the
+    versioned ZIP. force_download refreshes it after validating the replacement.
+    The returned frame contains COLUMNS. A checksum mismatch raises ValueError.
+    """
     archive = raw_dir / RELEASE
     if force_download or not archive.exists():
         raw_dir.mkdir(parents=True, exist_ok=True)

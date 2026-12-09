@@ -1,28 +1,85 @@
-"""Exercise the nested pipeline parameter routing used by grouped CV."""
+"""Exercise grouped splitting, Gaussian parameter routing, and scoring."""
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from glum import GeneralizedLinearRegressor
 from sklearn.model_selection import GridSearchCV, GroupKFold
 
-from gravity_trade.model_training import estimator_grid
+from gravity_trade.evaluation import score
+from gravity_trade.model_training import split_pairs
 from gravity_trade.models import pipeline
-from gravity_trade.preprocessing import CORE
+from gravity_trade.preprocessing import CORE, validate_features
+from gravity_trade.tuning import estimator_grid
 
 
-@pytest.mark.parametrize("name", ["GLM", "LGBM"])
-def test_pipeline_grid(name: str) -> None:
-    """Run a small cross-validation search through the real estimator pipeline."""
+def test_glm_grid() -> None:
+    """Route the configured alpha grid to the course GLM estimator."""
     rng = np.random.default_rng(42)
     inputs = pd.DataFrame(rng.normal(size=(240, 3)), columns=CORE)
     groups = np.repeat(np.arange(60), 4)
     outcome = inputs.iloc[:, 0] + inputs.iloc[:, 1] - inputs.iloc[:, 2]
     search = GridSearchCV(
-        pipeline(name, CORE),
-        estimator_grid(name)[:1],
+        pipeline("GLM", CORE),
+        estimator_grid("GLM"),
         cv=GroupKFold(3),
-        scoring="neg_mean_squared_error",
         error_score="raise",
     ).fit(inputs, outcome, groups=groups)
+    assert isinstance(search.best_estimator_[-1], GeneralizedLinearRegressor)
     assert np.isfinite(search.best_score_)
-    assert search.predict(inputs).shape == (len(inputs),)
+
+
+def test_group_split() -> None:
+    """Keep every direction and year of each undirected key in one partition."""
+    rows = pd.DataFrame({"pair_id": np.repeat(np.arange(12), 4)})
+    train, test = split_pairs(rows)
+    assert set(train.pair_id).isdisjoint(test.pair_id)
+    assert len(test) + len(train) == len(rows)
+
+
+@pytest.mark.parametrize("feature", ["tradeflow_baci", "iso3_o", "tradeflow_imf_o"])
+def test_reject_leaking_feature(feature: str) -> None:
+    """Disallow trade data or country ID as direct model inputs."""
+    with pytest.raises(ValueError, match=feature):
+        validate_features([*CORE, feature])
+
+
+def test_score() -> None:
+    """Check signed bias and losses against a hand-calculated case."""
+    result = score(pd.Series([1.0, 3.0]), np.array([2.0, 3.0]))
+    assert result == pytest.approx(
+        {"r2": 0.5, "mse": 0.5, "rmse": np.sqrt(0.5), "mae": 0.5, "bias": 0.5}
+    )
+
+
+def test_tree_search_uses_grouped_early_stopping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run one real tree candidate with a small grouped validation fixture."""
+    from gravity_trade.config import CONFIG
+    from gravity_trade.preprocessing import CATEGORICAL, FEATURES, MULTILATERAL
+    from gravity_trade.tuning import tune
+
+    rng = np.random.default_rng(843)
+    n = 500
+    data = pd.DataFrame(
+        {name: rng.normal(size=n) for name in FEATURES if name not in MULTILATERAL}
+    )
+    for name in set(CATEGORICAL) & set(data):
+        data[name] = np.where(np.arange(n) % 2, "1", "0")
+    data["iso3_o"] = np.where(np.arange(n) % 2, "AAA", "BBB")
+    data["iso3_d"] = "CCC"
+    data["pair_id"] = np.repeat(np.arange(n // 5), 5)
+    data["log_trade"] = data.log_gdp_o_lag - data.log_dist
+    monkeypatch.setitem(CONFIG["lgbm"], "trials", 1)
+    monkeypatch.setitem(CONFIG["lgbm"], "max_estimators", 10)
+    monkeypatch.setitem(CONFIG["lgbm"], "stopping_rounds", 2)
+    monkeypatch.setitem(CONFIG["lgbm"], "threads", 1)
+    out = tmp_path / "cv.csv"
+    model, result = tune("LGBM", data, out)
+    details = pd.read_csv(out).iloc[0]
+    assert 1 <= result["parameters"]["n_estimators"] <= 10
+    assert details.fold_1_best_iteration <= 10
+    assert model.predict(data).shape == (n,)
