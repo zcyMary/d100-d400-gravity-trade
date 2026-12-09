@@ -1,0 +1,31 @@
+# Predicting bilateral trade with gravity models
+
+This project compares a Gaussian elastic-net GLM and LightGBM for predicting the natural log of positive merchandise exports between held-out country pairs. The unit of observation is a directed exporter-importer-year. Both directions and all years of a pair are held together during cross-validation and the main holdout.
+
+## Reproduce
+
+Install [Pixi](https://pixi.sh/) and run from the repository root on Linux x86-64 or Apple Silicon macOS.
+
+```sh
+pixi install --locked
+pixi run test
+pixi run prepare
+pixi run train
+```
+
+The first preparation run downloads a 197 MiB archive. For offline preparation, place the original `Gravity_csv_V202211.zip` in `data/raw/` before running the command. The loader verifies SHA-256, reads selected columns in chunks, and writes the cleaned data to `data/gravity.parquet`. Training tunes two models twice (main and future holdout), so allow several minutes. Results and local model artifacts are generated under `results/`.
+
+Use `pixi run notebook` to open `notebooks/eda_cleaning.ipynb`. It reproduces the audit, distributions and relationship plots from the raw ZIP. Run `pixi run pre-commit install` to enable local commit hooks or `pixi run pre-commit run --all-files` to check the tree.
+
+## Data and design
+
+- **Source**: Conte, Cotterlaz and Mayer (2022), [CEPII Gravity V202211](https://www.cepii.fr/cepii/en/bdd_modele/bdd_modele_item.asp?id=8), Etalab 2.0. [Original CSV archive](https://www.cepii.fr/DATA_DOWNLOAD/gravity/data/Gravity_csv_V202211.zip).
+- **Target**: BACI trade flow, in current thousand USD before logging, 1996–2020. Missing flows are unobserved, so the task covers the intensive margin.
+- **Features**: lagged macroeconomic size, distance, historical and geographic links, policy, political distance, country identities and year. Current trade measures and contemporaneous macro inputs are excluded. Historical data use a fixed release and do not reproduce real-time publication vintages.
+- **Evaluation**: grouped cross-validation minimizes log MSE. The final holdout compares mean and OLS baselines, while future-and-unseen and random-row splits assess sensitivity. A positive-flow Poisson model checks the level-scale formulation.
+
+`results/metrics.csv` contains the holdout metrics. See `design.json` and the CV tables for sample sizes and parameters, `ladder.csv` for feature blocks, and `sensitivity.csv` for split comparisons. Diagnostics include predicted versus observed plots, calibration bins, individual and grouped permutation importance, five partial-dependence plots, distance ALE, and paired cluster-bootstrap intervals.
+
+## AI assistance
+
+OpenAI Codex helped implement the code, run validation and produce a separately delivered report from generated results.
