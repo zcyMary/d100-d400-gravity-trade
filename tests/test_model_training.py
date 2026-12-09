@@ -136,3 +136,48 @@ def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> 
     assert selected.pair_id.nunique() == 8
     assert selected.equals(data.loc[data.pair_id.isin(selected.pair_id)])
     assert selected.equals(tuning_sample(data))
+
+
+def test_temporal_sensitivity_refits_without_tuning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reuse primary settings and send only pre-cutoff rows to the temporal fit."""
+    from gravity_trade import model_training
+
+    frame = pd.DataFrame(
+        {
+            "year": [2015] * 10 + [2016] * 10,
+            "log_trade": np.arange(20, dtype=float),
+        }
+    )
+    fits: list[tuple[str, int, object]] = []
+
+    class FixedModel:
+        def __init__(self, name: str, alpha: object) -> None:
+            self.name = name
+            self.alpha = alpha
+
+        def fit(self, x: pd.DataFrame, y: pd.Series):
+            fits.append((self.name, int(x.year.max()), self.alpha))
+            return self
+
+        def predict(self, x: pd.DataFrame) -> np.ndarray:
+            return np.zeros(len(x))
+
+    def pipeline_stub(name: str, features: list[str], **params: object) -> FixedModel:
+        return FixedModel(name, params["alpha"])
+
+    def reject_tuning(*args: object) -> None:
+        raise AssertionError("Sensitivity checks must not tune hyperparameters")
+
+    monkeypatch.setattr(model_training, "pipeline", pipeline_stub)
+    monkeypatch.setattr(model_training, "tune", reject_tuning)
+    chosen = {
+        "GLM": {"parameters": {"alpha": 0.1}},
+        "LGBM": {"parameters": {"alpha": 0.2}},
+    }
+    result = model_training.split_sensitivity(
+        frame, frame.iloc[::2], frame.iloc[1::2], chosen
+    )
+    assert len(result) == 4
+    assert fits[::2] == [("GLM", 2015, 0.1), ("LGBM", 2015, 0.2)]
