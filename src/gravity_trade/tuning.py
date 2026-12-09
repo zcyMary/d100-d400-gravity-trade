@@ -1,10 +1,12 @@
 """Select model settings using only grouped training observations."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from joblib import cpu_count
 from lightgbm import early_stopping
 from scipy.stats import loguniform, randint
 from sklearn.base import clone
@@ -124,6 +126,14 @@ def prepare_tree_folds(
     return prepared_folds
 
 
+def trial_resources(base: Pipeline) -> tuple[Pipeline, int]:
+    """Allocate the configured total CPU budget among independent fits."""
+    settings = CONFIG["lgbm"]
+    budget = cpu_count() if settings["threads"] == -1 else settings["threads"]
+    workers = max(1, min(settings["parallel_trials"], budget // 2))
+    return clone(base).set_params(estimator__n_jobs=max(1, budget // workers)), workers
+
+
 def tree_trial(
     base: Pipeline, folds: list[TreeFold], params: dict[str, Any], limit: int
 ) -> tuple[list[float], list[int]]:
@@ -228,24 +238,35 @@ def tune_trees(
     ]
     keys = list(estimator_grid("LGBM")[0])
     finalists = screen_trials(base, folds[0], records, keys, csv_path)
-    for row in finalists:
+    worker_base, workers = trial_resources(base)
+    print(
+        f"LightGBM search: {workers} parallel trial slots, "
+        f"{worker_base[-1].n_jobs} threads per fit",
+        flush=True,
+    )
+
+    def score_finalist(row: dict[str, Any]) -> tuple[list[float], list[int]]:
         params = {key: row[key] for key in keys}
-        errors, iterations = tree_trial(base, folds, params, settings["max_estimators"])
-        mse = float(np.mean(errors))
-        row.update(
-            n_estimators=int(np.median(iterations)),
-            cv_mse=mse,
-            **{f"fold_{idx}_mse": error for idx, error in enumerate(errors, 1)},
-            **{
-                f"fold_{idx}_best_iteration": step
-                for idx, step in enumerate(iterations, 1)
-            },
-        )
-        print(
-            f"{csv_path.stem} trial {row['trial']}: MSE {mse:.4f}; iterations {iterations}",
-            flush=True,
-        )
-        pd.DataFrame(records).to_csv(csv_path, index=False)
+        return tree_trial(worker_base, folds, params, settings["max_estimators"])
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        evaluations = executor.map(score_finalist, finalists)
+        for row, (errors, iterations) in zip(finalists, evaluations, strict=True):
+            mse = float(np.mean(errors))
+            row.update(
+                n_estimators=int(np.median(iterations)),
+                cv_mse=mse,
+                **{f"fold_{idx}_mse": error for idx, error in enumerate(errors, 1)},
+                **{
+                    f"fold_{idx}_best_iteration": step
+                    for idx, step in enumerate(iterations, 1)
+                },
+            )
+            print(
+                f"{csv_path.stem} trial {row['trial']}: MSE {mse:.4f}; iterations {iterations}",
+                flush=True,
+            )
+            pd.DataFrame(records).to_csv(csv_path, index=False)
     model, selection = finalize_trees(refit_data, base, folds, finalists, csv_path)
     pd.DataFrame(records).to_csv(csv_path, index=False)
     return model, selection
@@ -266,20 +287,27 @@ def screen_trials(
     settings = CONFIG["lgbm"]
     if len(records) <= settings["finalists"]:
         return records
-    for row in records:
+    worker_base, workers = trial_resources(base)
+
+    def score_screen(row: dict[str, Any]) -> tuple[float, int, int]:
         cap = min(
             settings["max_estimators"],
             int(np.ceil(settings["screening_shrinkage"] / row["learning_rate"])),
         )
         errors, iterations = tree_trial(
-            base, [fold], {key: row[key] for key in keys}, cap
+            worker_base, [fold], {key: row[key] for key in keys}, cap
         )
-        row.update(screen_mse=errors[0], screen_iteration=iterations[0], screen_cap=cap)
-        print(
-            f"{csv_path.stem} screened {row['trial']}/{len(records)}: {errors[0]:.4f}",
-            flush=True,
-        )
-        pd.DataFrame(records).to_csv(csv_path, index=False)
+        return errors[0], iterations[0], cap
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        evaluations = executor.map(score_screen, records)
+        for row, (mse, iteration, cap) in zip(records, evaluations, strict=True):
+            row.update(screen_mse=mse, screen_iteration=iteration, screen_cap=cap)
+            print(
+                f"{csv_path.stem} screened {row['trial']}/{len(records)}: {mse:.4f}",
+                flush=True,
+            )
+            pd.DataFrame(records).to_csv(csv_path, index=False)
     ranked = sorted(records, key=lambda row: row["screen_mse"])
     low_rate = [
         row for row in ranked if row["learning_rate"] < settings["low_rate_cutoff"]

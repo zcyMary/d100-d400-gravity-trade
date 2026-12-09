@@ -122,7 +122,7 @@ def test_screening_promotes_low_rate_candidates(
     )
     assert [row["trial"] for row in promoted] == [2, 4]
     assert len(calls) == 4
-    assert calls[0][1] > calls[-1][1]
+    assert dict(calls)[0.02] > dict(calls)[0.12]
 
 
 def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> None:

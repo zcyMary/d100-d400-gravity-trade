@@ -24,3 +24,4 @@ lgbm:
   stopping_min_delta: 0.002
   stopping_size: 0.15
   threads: -1
+  parallel_trials: 5
