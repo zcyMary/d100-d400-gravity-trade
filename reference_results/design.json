@@ -17,14 +17,20 @@
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.0224831270535195,
-        "min_child_samples": 117,
-        "min_child_weight": 1.3720155237621372,
-        "num_leaves": 182,
-        "n_estimators": 620
+        "learning_rate": 0.05336768697198628,
+        "min_child_samples": 137,
+        "min_child_weight": 5.657627689753605,
+        "num_leaves": 161,
+        "n_estimators": 338
       },
-      "cv_mse": 4.390268509378195,
-      "initial_cv_mse": 4.390268509378195,
+      "cv_mse": 4.402457242835907,
+      "search_cv_mse": 4.319562680847167,
+      "search_tree_budget": 900,
+      "early_stopping_fold_iterations": [
+        338,
+        312,
+        496
+      ],
       "iteration_cap": 1500,
       "median_in_stopping_window": false,
       "tuning_rows": 192956,

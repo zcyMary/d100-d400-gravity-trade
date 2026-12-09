@@ -1,0 +1,40 @@
+{
+  "protocol": "Same original search, data, pair split, and seed; change stopping_min_delta only.",
+  "same_selected_settings_except_tree_count": true,
+  "baseline": {
+    "stopping_min_delta": 0.002,
+    "parameters": {
+      "learning_rate": 0.0224831270535195,
+      "min_child_samples": 117,
+      "min_child_weight": 1.3720155237621372,
+      "num_leaves": 182,
+      "n_estimators": 620
+    },
+    "cv_mse": 4.390268509378195,
+    "holdout": {
+      "r2": 0.7869030051118489,
+      "mse": 3.8230295363807687,
+      "rmse": 1.955256897796494,
+      "mae": 1.3930857759414244,
+      "bias": -0.0019152764000234246
+    }
+  },
+  "ablation": {
+    "stopping_min_delta": 0,
+    "parameters": {
+      "learning_rate": 0.0224831270535195,
+      "min_child_samples": 117,
+      "min_child_weight": 1.3720155237621372,
+      "num_leaves": 182,
+      "n_estimators": 953
+    },
+    "cv_mse": 4.380743195910154,
+    "holdout": {
+      "r2": 0.7907261135654429,
+      "mse": 3.754441724776252,
+      "rmse": 1.9376381821114725,
+      "mae": 1.3761000214421792,
+      "bias": -0.007631603121787121
+    }
+  }
+}

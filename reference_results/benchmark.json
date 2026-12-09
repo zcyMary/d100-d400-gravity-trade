@@ -1,27 +1,15 @@
 {
   "platform": "Apple M5 Pro, macOS arm64, 15 cores",
+  "search": "HalvingRandomSearchCV with estimator tree count as the resource",
   "seconds": [
     {
       "GLM tuning and full refit": 24.2,
-      "LGBM tuning and full refit": 169.3,
-      "Holdout diagnostics": 8.6,
-      "Feature ladder": 131.3,
-      "Future and random-row refits": 75.1,
-      "Alternative models": 73.0,
-      "Total training and evaluation": 482.9
-    },
-    {
-      "GLM tuning and full refit": 22.2,
-      "LGBM tuning and full refit": 143.9,
-      "Holdout diagnostics": 8.6,
-      "Feature ladder": 131.3,
-      "Future and random-row refits": 74.3,
-      "Alternative models": 72.7,
-      "Total training and evaluation": 454.3
+      "LGBM tuning and full refit": 297.1,
+      "Holdout diagnostics": 6.0,
+      "Feature ladder": 65.7,
+      "Future and random-row refits": 38.1,
+      "Alternative models": 35.9,
+      "Total training and evaluation": 468.2
     }
-  ],
-  "maximum_absolute_holdout_prediction_difference": {
-    "glm": 0.0,
-    "lgbm": 0.0
-  }
+  ]
 }

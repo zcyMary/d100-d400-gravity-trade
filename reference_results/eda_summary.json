@@ -371,10 +371,22 @@
   },
   "groups": [
     {
-      "feature": "contig",
-      "contrast": 4.814390837351963,
-      "n_yes": 12743,
-      "n_no": 592338
+      "feature": "comcol",
+      "contrast": -1.1094184434834995,
+      "n_yes": 54811,
+      "n_no": 545530
+    },
+    {
+      "feature": "comleg_posttrans",
+      "contrast": -0.2606800762668051,
+      "n_yes": 233179,
+      "n_no": 371899
+    },
+    {
+      "feature": "sibling_ever",
+      "contrast": 0.014262739805397828,
+      "n_yes": 99717,
+      "n_no": 505258
     },
     {
       "feature": "comlang_off",
@@ -383,10 +395,70 @@
       "n_no": 510895
     },
     {
+      "feature": "comlang_ethno",
+      "contrast": 0.5092779618771175,
+      "n_yes": 88165,
+      "n_no": 512176
+    },
+    {
+      "feature": "gatt_d",
+      "contrast": 0.6899749184019468,
+      "n_yes": 429126,
+      "n_no": 175955
+    },
+    {
+      "feature": "wto_d",
+      "contrast": 0.9712042192490378,
+      "n_yes": 506479,
+      "n_no": 98602
+    },
+    {
+      "feature": "gatt_o",
+      "contrast": 1.3734965442462377,
+      "n_yes": 430791,
+      "n_no": 174290
+    },
+    {
+      "feature": "eu_d",
+      "contrast": 1.7499601512695593,
+      "n_yes": 100363,
+      "n_no": 504718
+    },
+    {
+      "feature": "wto_o",
+      "contrast": 2.0250809450847385,
+      "n_yes": 509632,
+      "n_no": 95449
+    },
+    {
+      "feature": "eu_o",
+      "contrast": 2.6981227700109747,
+      "n_yes": 104709,
+      "n_no": 500372
+    },
+    {
       "feature": "fta_wto",
       "contrast": 3.2424401429280962,
       "n_yes": 83584,
       "n_no": 521497
+    },
+    {
+      "feature": "col_dep_ever",
+      "contrast": 3.999277853700425,
+      "n_yes": 8408,
+      "n_no": 596567
+    },
+    {
+      "feature": "col45",
+      "contrast": 4.100669738042547,
+      "n_yes": 5936,
+      "n_no": 594405
+    },
+    {
+      "feature": "contig",
+      "contrast": 4.814390837351963,
+      "n_yes": 12743,
+      "n_no": 592338
     }
   ],
   "rta_effects": {
@@ -434,65 +506,65 @@
   "correlation": {
     "log_gdp_o_lag": {
       "log_gdp_o_lag": 1.0,
-      "log_pop_o_lag": 0.7363977147506838,
-      "log_gdp_d_lag": -0.1731648140768575,
-      "log_pop_d_lag": -0.13784716235128686,
-      "log_dist": 0.014972981688361713,
-      "remoteness_o": -0.28772862649168635,
-      "remoteness_d": 0.08431313705551753
+      "log_pop_o_lag": 0.7422195032678214,
+      "log_gdp_d_lag": -0.16196942615121399,
+      "log_pop_d_lag": -0.12649715689996327,
+      "log_dist": 0.027704333916070543,
+      "remoteness_o": -0.2577262882643638,
+      "remoteness_d": 0.0728507745963902
     },
     "log_pop_o_lag": {
-      "log_gdp_o_lag": 0.7363977147506838,
+      "log_gdp_o_lag": 0.7422195032678214,
       "log_pop_o_lag": 1.0,
-      "log_gdp_d_lag": -0.13509942824165505,
-      "log_pop_d_lag": -0.08608763872929348,
-      "log_dist": 0.019317437544416134,
-      "remoteness_o": -0.020498788084189774,
-      "remoteness_d": 0.03717993801819194
+      "log_gdp_d_lag": -0.12614963069813945,
+      "log_pop_d_lag": -0.07917097629865211,
+      "log_dist": 0.03099721809382594,
+      "remoteness_o": -0.0004215151820150606,
+      "remoteness_d": 0.04790609429860186
     },
     "log_gdp_d_lag": {
-      "log_gdp_o_lag": -0.1731648140768575,
-      "log_pop_o_lag": -0.13509942824165505,
+      "log_gdp_o_lag": -0.16196942615121399,
+      "log_pop_o_lag": -0.12614963069813945,
       "log_gdp_d_lag": 1.0,
-      "log_pop_d_lag": 0.7450346631106826,
-      "log_dist": 0.004403889883447359,
-      "remoteness_o": 0.08321952424093951,
-      "remoteness_d": -0.29345118777911694
+      "log_pop_d_lag": 0.7494353084603159,
+      "log_dist": 0.023465900581488463,
+      "remoteness_o": 0.06307776713395283,
+      "remoteness_d": -0.25614768491450113
     },
     "log_pop_d_lag": {
-      "log_gdp_o_lag": -0.13784716235128686,
-      "log_pop_o_lag": -0.08608763872929348,
-      "log_gdp_d_lag": 0.7450346631106826,
+      "log_gdp_o_lag": -0.12649715689996327,
+      "log_pop_o_lag": -0.07917097629865211,
+      "log_gdp_d_lag": 0.7494353084603159,
       "log_pop_d_lag": 1.0,
-      "log_dist": 0.006600919986457013,
-      "remoteness_o": 0.039561311438650854,
-      "remoteness_d": -0.033859439924408256
+      "log_dist": 0.023336235184552582,
+      "remoteness_o": 0.04204194081426804,
+      "remoteness_d": -0.0035424364547105656
     },
     "log_dist": {
-      "log_gdp_o_lag": 0.014972981688361713,
-      "log_pop_o_lag": 0.019317437544416134,
-      "log_gdp_d_lag": 0.004403889883447359,
-      "log_pop_d_lag": 0.006600919986457013,
+      "log_gdp_o_lag": 0.027704333916070543,
+      "log_pop_o_lag": 0.03099721809382594,
+      "log_gdp_d_lag": 0.023465900581488463,
+      "log_pop_d_lag": 0.023336235184552582,
       "log_dist": 1.0,
-      "remoteness_o": 0.2366430180949276,
-      "remoteness_d": 0.24057357334568027
+      "remoteness_o": 0.2664483864841635,
+      "remoteness_d": 0.26428699867467964
     },
     "remoteness_o": {
-      "log_gdp_o_lag": -0.28772862649168635,
-      "log_pop_o_lag": -0.020498788084189774,
-      "log_gdp_d_lag": 0.08321952424093951,
-      "log_pop_d_lag": 0.039561311438650854,
-      "log_dist": 0.2366430180949276,
+      "log_gdp_o_lag": -0.2577262882643638,
+      "log_pop_o_lag": -0.0004215151820150606,
+      "log_gdp_d_lag": 0.06307776713395283,
+      "log_pop_d_lag": 0.04204194081426804,
+      "log_dist": 0.2664483864841635,
       "remoteness_o": 1.0,
-      "remoteness_d": -0.03997354777680277
+      "remoteness_d": -0.0022598871704034803
     },
     "remoteness_d": {
-      "log_gdp_o_lag": 0.08431313705551753,
-      "log_pop_o_lag": 0.03717993801819194,
-      "log_gdp_d_lag": -0.29345118777911694,
-      "log_pop_d_lag": -0.033859439924408256,
-      "log_dist": 0.24057357334568027,
-      "remoteness_o": -0.03997354777680277,
+      "log_gdp_o_lag": 0.0728507745963902,
+      "log_pop_o_lag": 0.04790609429860186,
+      "log_gdp_d_lag": -0.25614768491450113,
+      "log_pop_d_lag": -0.0035424364547105656,
+      "log_dist": 0.26428699867467964,
+      "remoteness_o": -0.0022598871704034803,
       "remoteness_d": 1.0
     }
   },
