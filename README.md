@@ -26,6 +26,20 @@ Use `pixi run notebook` to open `notebooks/eda_cleaning.ipynb`. It reproduces th
 
 `results/metrics.csv` contains the holdout metrics. See `design.json` and the CV tables for sample sizes and parameters, `ladder.csv` for feature blocks, and `sensitivity.csv` for split comparisons. Diagnostics include predicted versus observed plots, calibration bins, individual and grouped permutation importance, five partial-dependence plots, distance ALE, and paired cluster-bootstrap intervals.
 
+## Reference run
+
+CEPII V202211 yielded 605,081 modelling rows. The primary holdout contained 121,508 rows across 3,962 unseen undirected pairs.
+
+| Model | Holdout R² | Log MSE |
+| --- | ---: | ---: |
+| Training mean | -0.000 | 17.941 |
+| Year mean | 0.003 | 17.882 |
+| Core OLS | 0.622 | 6.785 |
+| GLM | 0.736 | 4.730 |
+| LGBM | 0.792 | 3.736 |
+
+The [reference outputs](reference_results/) include tuning scores, robustness checks and diagnostic figures. Fresh runs write to the local `results/` directory.
+
 ## AI assistance
 
 OpenAI Codex helped implement the code, run validation and produce a separately delivered report from generated results.

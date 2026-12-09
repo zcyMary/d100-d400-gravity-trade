@@ -1,0 +1,27 @@
+{
+  "seed": 42,
+  "train_rows": 483573,
+  "test_rows": 121508,
+  "train_pairs": 15844,
+  "test_pairs": 3962,
+  "chosen": {
+    "GLM": {
+      "parameters": {
+        "alpha": 0.0001,
+        "l1_ratio": 0.7
+      },
+      "cv_mse": 4.727981356773255
+    },
+    "LGBM": {
+      "parameters": {
+        "learning_rate": 0.08,
+        "min_child_samples": 80,
+        "min_child_weight": 50,
+        "n_estimators": 450,
+        "num_leaves": 127
+      },
+      "cv_mse": 3.8603776575371396
+    }
+  },
+  "economies": 207
+}

@@ -28,8 +28,10 @@ def eda(data: pd.DataFrame, out: Path) -> None:
     """Plot target distributions and binned gravity relationships."""
     fig, axes = plt.subplots(2, 2, figsize=(9, 6), layout="constrained")
     limit = data.tradeflow_baci.quantile(0.99)
-    axes[0, 0].hist(data.tradeflow_baci.clip(upper=limit), bins=50, color=COLORS[0])
-    axes[0, 0].set(xlabel="BACI exports, thousand USD (top 1% clipped)", ylabel="Rows")
+    axes[0, 0].hist(
+        data.tradeflow_baci.clip(upper=limit) / 1e6, bins=50, color=COLORS[0]
+    )
+    axes[0, 0].set(xlabel="BACI exports, USD billions (top 1% clipped)", ylabel="Rows")
     axes[0, 1].hist(data.log_trade, bins=60, color=COLORS[0])
     axes[0, 1].set(xlabel="Natural log of BACI exports", ylabel="Rows")
     slopes = {}
@@ -152,7 +154,8 @@ def diagnostics(
     fig, axes = plt.subplots(2, 3, figsize=(10, 6.1), layout="constrained")
     records = []
     for ax, feature in zip(axes.flat, top):
-        if pd.api.types.is_numeric_dtype(pdp_sample[feature]):
+        is_numeric = pd.api.types.is_numeric_dtype(pdp_sample[feature])
+        if is_numeric:
             values = np.unique(
                 pdp_sample[feature].dropna().quantile(np.linspace(0.05, 0.95, 16))
             )
@@ -163,7 +166,14 @@ def diagnostics(
                 model.predict(pdp_sample.assign(**{feature: value})).mean()
                 for value in values
             ]
-            ax.plot(values, response, marker=".", color=color, label=name)
+            ax.plot(
+                values,
+                response,
+                marker=".",
+                color=color,
+                label=name,
+                linestyle="-" if is_numeric else "none",
+            )
             records.extend(
                 {"feature": feature, "value": value, "model": name, "mean": mean}
                 for value, mean in zip(values, response, strict=True)

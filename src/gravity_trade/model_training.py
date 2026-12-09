@@ -84,6 +84,7 @@ def main() -> None:
     )
     predictions["Core OLS"] = pipeline("OLS", CORE).fit(train, y).predict(test)
     for name in GRIDS:
+        print(f"Tuning {name} on the grouped training sample", flush=True)
         search = GridSearchCV(
             pipeline(name, FEATURES),
             estimator_grid(name),
@@ -144,6 +145,7 @@ def main() -> None:
         )
         earlier, future = train.loc[train.year.le(2015)], test.loc[test.year.ge(2016)]
         # Tune again using only pre-2016 observations for genuine temporal extrapolation.
+        print(f"Tuning {name} on pre-2016 pairs", flush=True)
         temporal = GridSearchCV(
             pipeline(name, FEATURES),
             estimator_grid(name),
@@ -151,6 +153,9 @@ def main() -> None:
             cv=GroupKFold(3, shuffle=True, random_state=SEED),
             error_score="raise",
         ).fit(earlier, earlier.log_trade, groups=earlier.pair_id)
+        pd.DataFrame(temporal.cv_results_).to_csv(
+            out / f"cv_{name.lower()}_future.csv", index=False
+        )
         sensitivity.append(
             {
                 "model": name,
