@@ -44,6 +44,7 @@ LABELS = {
     "legal_new_d_3.0": "Importer legal origin: German civil law",
     "legal_new_d_4.0": "Importer legal origin: Scandinavian law",
     "legal_new_d_5.0": "Importer legal origin: Socialist law",
+    "rta_type_none": "Trade agreement type not recorded",
     "year": "Trade year",
     "gatt_o": "Exporter in GATT",
     "wto_o": "Exporter in WTO",

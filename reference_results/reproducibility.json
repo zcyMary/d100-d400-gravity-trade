@@ -20,8 +20,8 @@
       1683
     ],
     "iteration_cap": 3000,
-    "completed_trials": 6,
-    "attempted_trials": 20,
+    "completed_trials": 11,
+    "attempted_trials": 40,
     "tuning_rows": 194263,
     "tuning_pairs": 6355,
     "refit_rows": 485285
@@ -30,8 +30,8 @@
     {
       "run": 1,
       "lightgbm_threads": 4,
-      "trial_count": 20,
-      "trials_sha256_excluding_pruned_loss": "779fe5bcd42b37bb962a5c68c65fac861733c8bfe411b5b0bd69716de650feaa",
+      "trial_count": 40,
+      "trials_sha256_excluding_pruned_loss": "73cfec6322fef062f3e90f91736da8d70173ee16afea3d358e4737eb7a6ad839",
       "holdout_predictions_sha256": "9b06228b65dbbd54014d78f285c38a4d45d4511ec175149fe964fac7d7ece35a",
       "maximum_pruned_loss_absolute_difference": 0.0,
       "maximum_shap_absolute_difference": 0.0,
@@ -41,10 +41,10 @@
     {
       "run": 2,
       "lightgbm_threads": 4,
-      "trial_count": 20,
-      "trials_sha256_excluding_pruned_loss": "779fe5bcd42b37bb962a5c68c65fac861733c8bfe411b5b0bd69716de650feaa",
+      "trial_count": 40,
+      "trials_sha256_excluding_pruned_loss": "73cfec6322fef062f3e90f91736da8d70173ee16afea3d358e4737eb7a6ad839",
       "holdout_predictions_sha256": "9b06228b65dbbd54014d78f285c38a4d45d4511ec175149fe964fac7d7ece35a",
-      "maximum_pruned_loss_absolute_difference": 8.881784197001252e-16,
+      "maximum_pruned_loss_absolute_difference": 1.7763568394002505e-15,
       "maximum_shap_absolute_difference": 0.0,
       "maximum_leaf_value_absolute_difference": 0.0,
       "maximum_gain_absolute_difference": 0.0
@@ -52,10 +52,10 @@
     {
       "run": 3,
       "lightgbm_threads": 2,
-      "trial_count": 20,
-      "trials_sha256_excluding_pruned_loss": "779fe5bcd42b37bb962a5c68c65fac861733c8bfe411b5b0bd69716de650feaa",
+      "trial_count": 40,
+      "trials_sha256_excluding_pruned_loss": "73cfec6322fef062f3e90f91736da8d70173ee16afea3d358e4737eb7a6ad839",
       "holdout_predictions_sha256": "9b06228b65dbbd54014d78f285c38a4d45d4511ec175149fe964fac7d7ece35a",
-      "maximum_pruned_loss_absolute_difference": 1.509903313490213e-14,
+      "maximum_pruned_loss_absolute_difference": 2.6645352591003757e-14,
       "maximum_shap_absolute_difference": 8.881784197001252e-16,
       "maximum_leaf_value_absolute_difference": 3.3306690738754696e-16,
       "maximum_gain_absolute_difference": 0.0
@@ -63,10 +63,10 @@
     {
       "run": 4,
       "lightgbm_threads": 2,
-      "trial_count": 20,
-      "trials_sha256_excluding_pruned_loss": "779fe5bcd42b37bb962a5c68c65fac861733c8bfe411b5b0bd69716de650feaa",
+      "trial_count": 40,
+      "trials_sha256_excluding_pruned_loss": "73cfec6322fef062f3e90f91736da8d70173ee16afea3d358e4737eb7a6ad839",
       "holdout_predictions_sha256": "9b06228b65dbbd54014d78f285c38a4d45d4511ec175149fe964fac7d7ece35a",
-      "maximum_pruned_loss_absolute_difference": 1.509903313490213e-14,
+      "maximum_pruned_loss_absolute_difference": 2.6645352591003757e-14,
       "maximum_shap_absolute_difference": 8.881784197001252e-16,
       "maximum_leaf_value_absolute_difference": 3.3306690738754696e-16,
       "maximum_gain_absolute_difference": 0.0

@@ -123,6 +123,12 @@ def validate_dalex_pdp(
             category=UserWarning,
             module=r"dalex\._global_checks",
         )
+        warnings.filterwarnings(
+            "ignore",
+            message=r"invalid escape sequence '\\[.]'",
+            category=SyntaxWarning,
+            module=r"(dalex\._explainer\.helper|.*[\\/]dalex[\\/]_explainer[\\/]helper)$",
+        )
         import dalex as dx
 
     cohort = sample.iloc[:2000].reset_index(drop=True)

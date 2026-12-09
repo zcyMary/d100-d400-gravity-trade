@@ -7,11 +7,11 @@
   "chosen": {
     "GLM": {
       "parameters": {
-        "alpha": 1e-06,
+        "alpha": 0.001,
         "l1_ratio": 0.7,
-        "n_knots": 12
+        "n_knots": 20
       },
-      "cv_mse": 5.736789395795444,
+      "cv_mse": 5.663387438692311,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285
@@ -32,8 +32,8 @@
         1683
       ],
       "iteration_cap": 3000,
-      "completed_trials": 6,
-      "attempted_trials": 20,
+      "completed_trials": 11,
+      "attempted_trials": 40,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285
@@ -42,9 +42,9 @@
   "linear_glm_comparison": {
     "parameters": {
       "alpha": 0.001,
-      "l1_ratio": 0.1
+      "l1_ratio": 0.7
     },
-    "cv_mse": 6.066843050601129,
+    "cv_mse": 6.067190400974721,
     "tuning_rows": 194263,
     "tuning_pairs": 6355,
     "refit_rows": 485285
