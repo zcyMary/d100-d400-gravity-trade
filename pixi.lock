@@ -7692,6 +7692,7 @@ packages:
   name: gravity-trade
   requires_dist:
   - numpy
+  - scipy
   - pandas
   - pyarrow
   - scikit-learn

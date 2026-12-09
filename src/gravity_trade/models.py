@@ -3,10 +3,11 @@
 from lightgbm import LGBMRegressor
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import MissingIndicator, SimpleImputer
-from sklearn.linear_model import ElasticNet, LinearRegression, PoissonRegressor
+from sklearn.linear_model import LinearRegression, PoissonRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from gravity_trade.gaussian import GaussianElasticNet
 from gravity_trade.preprocessing import CATEGORICAL, CORE
 
 SEED = 42
@@ -61,6 +62,7 @@ def pipeline(
             random_state=SEED,
             deterministic=True,
             force_col_wise=True,
+            max_bin=63,
             monotone_constraints=constraints if constrained else None,
             **params,
         )
@@ -69,5 +71,5 @@ def pipeline(
     elif name == "PPML":
         estimator = PoissonRegressor(alpha=0.01, max_iter=500, tol=1e-7)
     else:
-        estimator = ElasticNet(max_iter=3000, tol=1e-4, **params)
+        estimator = GaussianElasticNet(**params)
     return Pipeline([("features", preprocess), ("estimator", estimator)])

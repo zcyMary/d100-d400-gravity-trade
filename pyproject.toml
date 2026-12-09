@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "gravity-trade"
 version = "1.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "matplotlib", "joblib"]
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "matplotlib", "joblib"]
 
 [project.scripts]
 gravity-prepare = "gravity_trade.preprocessing:main"

@@ -129,6 +129,17 @@ def diagnostics(
     )
     importance_frame.to_csv(out / "importance.csv")
     top = importance_frame.head(5).index
+    linear_features = fitted["GLM"].named_steps["features"]
+    linear_coefficients = fitted["GLM"].named_steps["estimator"].coef_.copy()
+    numeric_slice = linear_features.output_indices_["numeric"]
+    linear_coefficients[numeric_slice] /= (
+        linear_features.named_transformers_["numeric"].named_steps["scale"].scale_
+    )
+    pd.Series(
+        linear_coefficients,
+        index=linear_features.get_feature_names_out(),
+        name="coefficient_original_feature_units",
+    ).to_csv(out / "glm_coefficients.csv")
     raw_gain = (
         fitted["LGBM"].named_steps["estimator"].booster_.feature_importance("gain")
     )
