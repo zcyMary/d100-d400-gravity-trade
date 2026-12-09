@@ -32,6 +32,12 @@ LABELS = {
     "comleg_posttrans": "Common legal origin after transition",
     "fta_wto": "WTO-recorded trade agreement",
     "year": "Trade year",
+    "gatt_o": "Exporter in GATT",
+    "wto_o": "Exporter in WTO",
+    "eu_o": "Exporter in EU",
+    "gatt_d": "Importer in GATT",
+    "wto_d": "Importer in WTO",
+    "eu_d": "Importer in EU",
 }
 
 
@@ -318,7 +324,7 @@ def trade_scatter(pairs: pd.DataFrame, mirrors: pd.DataFrame, out: Path) -> None
             title=f"Pearson r = {observations.corr().iloc[0, 1]:.3f} · {len(observations):,} matched rows",
         )
 
-    fig, ax = plt.subplots(figsize=(6, 5), layout="constrained")
+    fig, ax = plt.subplots(figsize=(6.5, 5.2), layout="constrained")
     panel(
         ax,
         pairs.a_to_b,
@@ -326,7 +332,24 @@ def trade_scatter(pairs: pd.DataFrame, mirrors: pd.DataFrame, out: Path) -> None
         "A → B, log BACI exports",
         "B → A, log BACI exports",
     )
-    fig.suptitle("Trade in opposite directions is correlated within pair-years")
+    subtitle = ax.get_title()
+    ax.set_title("")
+    ax.set_title(
+        "Opposite-direction trade is correlated within pair-years",
+        loc="left",
+        fontsize=12,
+        pad=25,
+    )
+    ax.text(
+        0,
+        1.016,
+        subtitle,
+        transform=ax.transAxes,
+        fontsize=9,
+        color="#4b6670",
+        ha="left",
+        va="bottom",
+    )
     fig.savefig(out / "reciprocal_trade.png", dpi=180)
     plt.close(fig)
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.3), layout="constrained")
@@ -345,13 +368,20 @@ def trade_scatter(pairs: pd.DataFrame, mirrors: pd.DataFrame, out: Path) -> None
 
 def category_plot(binary: pd.DataFrame, rta: pd.DataFrame, out: Path) -> None:
     """Plot descriptive mean log-trade contrasts for binaries and RTA categories."""
-    fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4), layout="constrained")
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 6.8), layout="constrained")
+    ordered = binary.sort_values("contrast")
     bars = left.barh(
-        [label(name) for name in binary.feature], binary.contrast, color=COLORS[0]
+        [label(name) for name in ordered.feature], ordered.contrast, color=COLORS[0]
     )
     left.bar_label(bars, fmt="%.2f", padding=3, fontsize=8)
-    left.set(xlabel="Mean log trade, yes minus no", title="Binary trade links")
-    bars = right.barh(rta.index, rta.contrast, color=COLORS[1])
+    left.set(
+        xlabel="Mean log trade, yes minus no",
+        title="Binary trade and country indicators",
+    )
+    category_labels = [
+        f"{name} (n={int(size):,})" for name, size in rta["size"].items()
+    ]
+    bars = right.barh(category_labels, rta.contrast, color=COLORS[1])
     right.bar_label(bars, fmt="%.2f", padding=3, fontsize=8)
     right.set(xlabel="Mean log trade relative to no agreement", title="Agreement type")
     for ax in (left, right):

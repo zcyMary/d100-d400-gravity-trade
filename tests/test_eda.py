@@ -29,13 +29,20 @@ def test_rta_blank_with_agreement_is_distinct() -> None:
     frame = pd.DataFrame(
         {
             "contig": [0, 0, 1],
+            "col45": [1, 0, 0],
+            "comrelig": [0, 0.5, 1],
+            "sibling_ever": [0, 1, 1],
+            "comleg_posttrans": [0, 1, 0],
             "comlang_off": [0, 1, 1],
             "fta_wto": [0, 1, 1],
             "rta_type": ["none", "none", "4.0"],
             "log_trade": [2.0, 4.0, 6.0],
         }
     )
-    _, rta = category_effects(frame)
+    binary, rta = category_effects(frame)
+    assert binary.contrast.is_monotonic_increasing
+    assert "comrelig" not in set(binary.feature)
+    assert {"col45", "sibling_ever", "comleg_posttrans"} <= set(binary.feature)
     assert rta.at["No agreement", "size"] == 1
     assert rta.at["Agreement type unrecorded", "contrast"] == 2
     assert rta.at["Free trade agreement", "contrast"] == 4

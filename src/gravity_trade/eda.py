@@ -3,9 +3,13 @@
 import numpy as np
 import pandas as pd
 
-from gravity_trade.data import BUSINESS_COLUMNS, MIRROR_COLUMNS
+from gravity_trade.data import BUSINESS_COLUMNS, GEOGRAPHY, MIRROR_COLUMNS, SIDES
 
-BINARY = ("contig", "comlang_off", "fta_wto")
+BINARY = (
+    *GEOGRAPHY,
+    "fta_wto",
+    *(f"{indicator}_{side}" for side in SIDES for indicator in ("gatt", "wto", "eu")),
+)
 RTA_LABELS = {
     "none": "No agreement",
     "unrecorded": "Agreement type unrecorded",
@@ -78,12 +82,10 @@ def mirror_trade(raw: pd.DataFrame) -> pd.DataFrame:
 def category_effects(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Summarize observed log-trade contrasts and their sample sizes by group."""
     binary = []
-    for name in BINARY:
-        groups = (
-            data.loc[data[name].isin([0, 1])]
-            .groupby(name)
-            .log_trade.agg(["size", "mean"])
-        )
+    for name in (feature for feature in BINARY if feature in data):
+        if not data[name].dropna().isin([0, 1]).all():
+            continue
+        groups = data.groupby(name).log_trade.agg(["size", "mean"])
         if len(groups) == 2:
             binary.append(
                 {
@@ -102,4 +104,4 @@ def category_effects(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     rta["contrast"] = rta["mean"] - baseline
     codes = rta.index.astype(str).str.removesuffix(".0")
     rta.index = codes.map(lambda code: RTA_LABELS.get(code, code))
-    return pd.DataFrame(binary), rta.sort_values("contrast")
+    return pd.DataFrame(binary).sort_values("contrast"), rta.sort_values("contrast")
