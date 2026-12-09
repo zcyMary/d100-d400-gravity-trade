@@ -1,6 +1,7 @@
 seed: 42
 test_size: 0.20
 folds: 3
+tuning_fraction: 0.4
 future_start: 2016
 bootstrap_repeats: 1000
 diagnostic_sample: 8000
@@ -8,17 +9,17 @@ glm:
   alpha: [0.000001, 0.000003, 0.00001, 0.00003, 0.0001, 0.001, 0.01]
   l1_ratio: [0.1, 0.7]
 lgbm:
-  trials: 30
+  trials: 20
   finalists: 8
   low_rate_cutoff: 0.035
   low_rate_finalists: 2
   screening_shrinkage: 12.0
-  learning_rate: [0.01, 0.15]
+  learning_rate: [0.02, 0.15]
   num_leaves: [31, 320]
   min_child_weight: [0.1, 256.0]
   min_child_samples: [30, 200]
-  max_estimators: 850
-  extended_estimators: 1600
+  max_estimators: 1500
+  extended_estimators: 1500
   stopping_rounds: 35
   stopping_size: 0.15
-  threads: 4
+  threads: -1

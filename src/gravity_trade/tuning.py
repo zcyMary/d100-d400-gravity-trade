@@ -45,31 +45,52 @@ def estimator_grid(name: str) -> list[dict[str, Any]]:
     )
 
 
+def tuning_sample(train: pd.DataFrame) -> pd.DataFrame:
+    """Select complete training pairs with the experiment seed."""
+    fraction = CONFIG["tuning_fraction"]
+    if fraction == 1:
+        return train
+    splitter = GroupShuffleSplit(n_splits=1, train_size=fraction, random_state=SEED)
+    selected, _ = next(splitter.split(train, groups=train.pair_id))
+    return train.iloc[selected]
+
+
 def tune(
     name: str, train: pd.DataFrame, csv_path: Path
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Fit on train and save scores and selected settings to the specified CSV."""
-    print(f"Tuning {name}: {csv_path.name}", flush=True)
+    """Select settings on sampled training pairs and refit on all training rows."""
+    sample = tuning_sample(train)
+    print(
+        f"Tuning {name}: {len(sample):,} rows / {sample.pair_id.nunique():,} pairs",
+        flush=True,
+    )
     cv = GroupKFold(CONFIG["folds"], shuffle=True, random_state=SEED)
     if name == "GLM":
+        base = pipeline(name, FEATURES)
         search = GridSearchCV(
-            pipeline(name, FEATURES),
+            base,
             estimator_grid(name),
             cv=cv,
             scoring="neg_mean_squared_error",
             error_score="raise",
+            refit=False,
         )
-        search.fit(train, train.log_trade, groups=train.pair_id)
+        search.fit(sample, sample.log_trade, groups=sample.pair_id)
         pd.DataFrame(search.cv_results_).to_csv(csv_path, index=False)
         params = {
             key.removeprefix("estimator__"): value
             for key, value in search.best_params_.items()
         }
-        return search.best_estimator_, {
-            "parameters": params,
-            "cv_mse": float(-search.best_score_),
-        }
-    return tune_trees(train, csv_path, cv)
+        fitted = base.set_params(**search.best_params_).fit(train, train.log_trade)
+        selection = {"parameters": params, "cv_mse": float(-search.best_score_)}
+    else:
+        fitted, selection = tune_trees(sample, csv_path, cv, train)
+    selection.update(
+        tuning_rows=len(sample),
+        tuning_pairs=int(sample.pair_id.nunique()),
+        refit_rows=len(train),
+    )
+    return fitted, selection
 
 
 TreeFold = tuple[Any, pd.Series, Any, pd.Series, Any, pd.Series]
@@ -181,7 +202,7 @@ def finalize_trees(
 
 
 def tune_trees(
-    train: pd.DataFrame, csv_path: Path, cv: GroupKFold
+    train: pd.DataFrame, csv_path: Path, cv: GroupKFold, refit_data: pd.DataFrame
 ) -> tuple[Pipeline, dict[str, Any]]:
     """Score outer folds after early stopping on separate inner grouped holdouts.
 
@@ -221,7 +242,7 @@ def tune_trees(
             flush=True,
         )
         pd.DataFrame(records).to_csv(csv_path, index=False)
-    model, selection = finalize_trees(train, base, folds, finalists, csv_path)
+    model, selection = finalize_trees(refit_data, base, folds, finalists, csv_path)
     pd.DataFrame(records).to_csv(csv_path, index=False)
     return model, selection
 

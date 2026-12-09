@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import joblib
@@ -57,7 +58,10 @@ def fit_primary(
     """Run the primary searches and persist fitted pipelines and CV results."""
     fitted, chosen = {}, {}
     for name in MODELS:
+        start = perf_counter()
         fitted[name], chosen[name] = tune(name, train, out / f"cv_{name.lower()}.csv")
+        elapsed = perf_counter() - start
+        print(f"{name} tuning and full refit: {elapsed:.1f} seconds", flush=True)
         joblib.dump(fitted[name], out / f"{name.lower()}.joblib", compress=3)
     return fitted, chosen
 
@@ -100,9 +104,8 @@ def split_sensitivity(
     train: pd.DataFrame,
     test: pd.DataFrame,
     chosen: dict[str, Any],
-    out: Path,
 ) -> list[dict[str, Any]]:
-    """Evaluate a strict future holdout and an intentionally leaky row split."""
+    """Refit fixed primary settings for future and random-row sensitivity."""
     cutoff = CONFIG["future_start"]
     earlier, future = train.loc[train.year.lt(cutoff)], test.loc[test.year.ge(cutoff)]
     row_train, row_test = train_test_split(
@@ -110,12 +113,18 @@ def split_sensitivity(
     )
     rows = []
     for name in MODELS:
-        temporal, _ = tune(name, earlier, out / f"cv_{name.lower()}_future.csv")
+        temporal = pipeline(name, FEATURES, **chosen[name]["parameters"]).fit(
+            earlier, earlier.log_trade
+        )
         random_row = pipeline(name, FEATURES, **chosen[name]["parameters"]).fit(
             row_train, row_train.log_trade
         )
         for label, model, frame in (
-            ("Future and unseen pairs", temporal, future),
+            (
+                "Future and unseen pairs (fixed primary hyperparameters)",
+                temporal,
+                future,
+            ),
             ("Random rows (fixed hyperparameters, diagnostic)", random_row, row_test),
         ):
             rows.append(
@@ -158,6 +167,7 @@ def alternative_models(
 
 def main() -> None:
     """Run primary, diagnostic and robustness evaluations from the prepared data."""
+    started = perf_counter()
     data = pd.read_parquet(PREPARED)
     RESULTS.mkdir(parents=True, exist_ok=True)
     train, test = split_pairs(data)
@@ -182,7 +192,10 @@ def main() -> None:
     (RESULTS / "design.json").write_text(
         json.dumps(design, indent=2) + "\n", encoding="utf-8"
     )
+    phase = perf_counter()
     diagnostics(data, test, predictions, fitted, RESULTS)
+    print(f"Holdout diagnostics: {perf_counter() - phase:.1f} seconds", flush=True)
+    phase = perf_counter()
     ladder = [
         row
         for name in MODELS
@@ -191,10 +204,22 @@ def main() -> None:
         )
     ]
     pd.DataFrame(ladder).to_csv(RESULTS / "ladder.csv", index=False)
-    pd.DataFrame(split_sensitivity(data, train, test, chosen, RESULTS)).to_csv(
+    print(f"Feature ladder: {perf_counter() - phase:.1f} seconds", flush=True)
+    phase = perf_counter()
+    pd.DataFrame(split_sensitivity(data, train, test, chosen)).to_csv(
         RESULTS / "sensitivity.csv", index=False
     )
+    print(
+        f"Future and random-row refits: {perf_counter() - phase:.1f} seconds",
+        flush=True,
+    )
+    phase = perf_counter()
     alternative_models(train, test, chosen["LGBM"]["parameters"], RESULTS)
+    print(f"Alternative models: {perf_counter() - phase:.1f} seconds", flush=True)
+    print(
+        f"Total training and evaluation: {perf_counter() - started:.1f} seconds",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

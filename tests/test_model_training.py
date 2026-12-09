@@ -74,6 +74,7 @@ def test_tree_search_uses_grouped_early_stopping(
     data["pair_id"] = np.repeat(np.arange(n // 5), 5)
     data["log_trade"] = data.log_gdp_o_lag - data.log_dist
     monkeypatch.setitem(CONFIG["lgbm"], "trials", 1)
+    monkeypatch.setitem(CONFIG, "tuning_fraction", 1)
     monkeypatch.setitem(CONFIG["lgbm"], "max_estimators", 10)
     monkeypatch.setitem(CONFIG["lgbm"], "extended_estimators", 10)
     monkeypatch.setitem(CONFIG["lgbm"], "stopping_rounds", 2)
@@ -122,3 +123,16 @@ def test_screening_promotes_low_rate_candidates(
     assert [row["trial"] for row in promoted] == [2, 4]
     assert len(calls) == 4
     assert calls[0][1] > calls[-1][1]
+
+
+def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Select an exact pair share and preserve every record of each sampled pair."""
+    from gravity_trade.config import CONFIG
+    from gravity_trade.tuning import tuning_sample
+
+    data = pd.DataFrame({"pair_id": np.repeat(np.arange(20), np.arange(1, 21))})
+    monkeypatch.setitem(CONFIG, "tuning_fraction", 0.4)
+    selected = tuning_sample(data)
+    assert selected.pair_id.nunique() == 8
+    assert selected.equals(data.loc[data.pair_id.isin(selected.pair_id)])
+    assert selected.equals(tuning_sample(data))
