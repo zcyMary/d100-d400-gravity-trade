@@ -11,7 +11,6 @@ col_dep_ever,float64,0.00017518315729629587
 sibling_ever,float64,0.00017518315729629587
 comrelig,float64,0.054305126090556474
 comleg_posttrans,float64,4.958013885744223e-06
-log_distw_harmonic,float64,0.0
 time_gap,float64,0.0
 legal_new_o,str,0.0
 legal_new_d,str,0.0
@@ -24,8 +23,6 @@ eu_o,float64,0.0
 gatt_d,float64,0.0
 wto_d,float64,0.0
 eu_d,float64,0.0
-iso3_o,str,0.0
-iso3_d,str,0.0
 year,int64,0.0
 log_pop_o_lag,float64,0.0
 log_pop_d_lag,float64,0.0

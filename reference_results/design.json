@@ -7,20 +7,23 @@
   "chosen": {
     "GLM": {
       "parameters": {
-        "alpha": 0.0001,
-        "l1_ratio": 0.7
+        "alpha": 1e-05,
+        "l1_ratio": 0.1
       },
-      "cv_mse": 4.727981356773255
+      "cv_mse": 6.000393858341603
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.08,
-        "min_child_samples": 80,
-        "min_child_weight": 50,
-        "n_estimators": 450,
-        "num_leaves": 127
+        "learning_rate": 0.03568221516859955,
+        "min_child_samples": 118,
+        "min_child_weight": 195.4815108220846,
+        "num_leaves": 272,
+        "n_estimators": 987
       },
-      "cv_mse": 3.8603776575371396
+      "cv_mse": 3.9403237027517712,
+      "initial_cv_mse": 3.9409003865961734,
+      "iteration_cap": 1600,
+      "median_in_stopping_window": false
     }
   },
   "economies": 207

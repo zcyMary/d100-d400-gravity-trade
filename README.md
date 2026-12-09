@@ -37,8 +37,8 @@ CEPII V202211 yielded 605,081 modelling rows. The primary holdout contained 121,
 | Training mean | -0.000 | 17.941 |
 | Year mean | 0.003 | 17.882 |
 | Core OLS | 0.622 | 6.785 |
-| GLM | 0.736 | 4.730 |
-| LGBM | 0.792 | 3.736 |
+| GLM | 0.669 | 5.936 |
+| LGBM | 0.797 | 3.650 |
 
 The [reference outputs](reference_results/) include tuning scores, robustness checks and diagnostic figures. Fresh runs write to the local `results/` directory.
 
