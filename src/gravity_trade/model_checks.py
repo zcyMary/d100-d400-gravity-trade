@@ -1,5 +1,6 @@
 """Reference-style boosting and partial-dependence checks."""
 
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ from gravity_trade.evaluation import dependence
 from gravity_trade.models import pipeline
 from gravity_trade.plotting import plot_learning_curve
 from gravity_trade.preprocessing import FEATURES
-from gravity_trade.tuning import prepare_tree_folds, trial_resources, tuning_sample
+from gravity_trade.tuning import prepare_tree_folds, tuning_sample
 
 
 def stopping_point(loss: np.ndarray, patience: int, minimum: float) -> tuple[int, int]:
@@ -54,19 +55,19 @@ def learning_curve(train: pd.DataFrame, parameters: dict[str, Any], out: Path) -
     settings = CONFIG["lgbm"]
     cv = GroupKFold(CONFIG["folds"], shuffle=True, random_state=SEED)
     base = pipeline("LGBM", FEATURES)
-    worker_base, _ = trial_resources(base)
     x, y, x_val, y_val, _, _ = prepare_tree_folds(subset, base, cv)[0]
     params = {
         name: value for name, value in parameters.items() if name != "n_estimators"
     }
-    model = clone(worker_base[-1]).set_params(
+    model = clone(base[-1]).set_params(
         n_estimators=settings["max_estimators"], **params
     )
     history: dict[str, Any] = {}
     model.fit(
         x,
         y,
-        eval_set=[(x, y), (x_val, y_val)],
+        eval_X=(x, x_val),
+        eval_y=(y, y_val),
         eval_names=["training", "validation"],
         eval_metric="l2",
         callbacks=[record_evaluation(history)],
@@ -115,7 +116,14 @@ def validate_dalex_pdp(
     Returns:
         Matching grid points, predictions, and absolute differences.
     """
-    import dalex as dx
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message="pkg_resources is deprecated as an API",
+            category=UserWarning,
+            module=r"dalex\._global_checks",
+        )
+        import dalex as dx
 
     cohort = sample.iloc[:2000].reset_index(drop=True)
     observed = cohort.drop(columns="log_trade")
@@ -128,12 +136,20 @@ def validate_dalex_pdp(
         model_type="regression",
         verbose=False,
     )
-    profile = explainer.model_profile(
-        type="partial",
-        N=None,
-        variable_splits={feature: manual.value.to_numpy()},
-        verbose=False,
-    ).result.sort_values("_x_")
+    # DALEX 1.7 emits this notice for custom grids even when variables is omitted.
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r"Parameter .variable_splits. overrides .variables.",
+            category=UserWarning,
+            module=r"dalex\.predict_explanations\._ceteris_paribus\.checks",
+        )
+        profile = explainer.model_profile(
+            type="partial",
+            N=None,
+            variable_splits={feature: manual.value.to_numpy()},
+            verbose=False,
+        ).result.sort_values("_x_")
     np.testing.assert_allclose(
         manual.value.to_numpy(), profile["_x_"].to_numpy(dtype=float)
     )

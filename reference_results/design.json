@@ -7,32 +7,32 @@
   "chosen": {
     "GLM": {
       "parameters": {
-        "alpha": 3e-05,
-        "l1_ratio": 0.1,
-        "n_knots": 5
+        "alpha": 1e-06,
+        "l1_ratio": 0.7,
+        "n_knots": 12
       },
-      "cv_mse": 5.8022165868427145,
+      "cv_mse": 5.736789395795444,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,
       "refit_rows": 485285
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.025501506369364275,
-        "num_leaves": 75,
-        "min_child_weight": 0.2205063941406311,
-        "min_child_samples": 164,
-        "n_estimators": 1409
+        "learning_rate": 0.015257808482051183,
+        "num_leaves": 76,
+        "min_child_weight": 0.15774764641619093,
+        "min_child_samples": 178,
+        "n_estimators": 1463
       },
-      "cv_mse": 4.365030570484271,
-      "optuna_trial": 4,
+      "cv_mse": 4.387541246684059,
+      "optuna_trial": 1,
       "early_stopping_fold_iterations": [
-        1409,
-        958,
-        1422
+        1463,
+        1077,
+        1683
       ],
-      "iteration_cap": 1500,
-      "completed_trials": 10,
+      "iteration_cap": 3000,
+      "completed_trials": 6,
       "attempted_trials": 20,
       "tuning_rows": 194263,
       "tuning_pairs": 6355,

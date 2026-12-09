@@ -8,7 +8,7 @@ diagnostic_sample: 8000
 glm:
   alpha: [0.000001, 0.000003, 0.00001, 0.00003, 0.0001, 0.001, 0.01]
   l1_ratio: [0.1, 0.7]
-  n_knots: [3, 5]
+  n_knots: [5, 8, 12]
 lgbm:
   trials: 20
   pruning_startup_trials: 5
@@ -18,9 +18,8 @@ lgbm:
   num_leaves: [31, 320]
   min_child_weight: [0.1, 256.0]
   min_child_samples: [30, 200]
-  max_estimators: 1500
+  max_estimators: 3000
   stopping_rounds: 35
   stopping_min_delta: 0
   stopping_size: 0.15
-  threads: -1
-  parallel_trials: 5
+  threads: 4

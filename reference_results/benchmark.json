@@ -5,14 +5,15 @@
     "OMP_NUM_THREADS": 4,
     "OPENBLAS_NUM_THREADS": 1
   },
-  "core_seconds": {
-    "GLM tuning and full refit": 76.3,
-    "LGBM tuning and full refit": 191.2,
-    "Holdout diagnostics": 12.7,
-    "Feature ladder": 25.5,
-    "Future and random-row refits": 78.4,
-    "Alternative models": 16.2,
-    "Total training and evaluation": 425.0
+  "seconds": {
+    "GLM tuning and full refit": 207.0,
+    "LGBM tuning and full refit": 229.5,
+    "Holdout diagnostics": 35.5,
+    "Feature ladder": 30.9,
+    "Future and random-row refits": 56.3,
+    "Alternative models": 20.2,
+    "Learning curve and DALEX check": 29.4,
+    "Total training and evaluation": 635.4
   },
-  "separately_timed_learning_curve_seconds": 17.6
+  "timing_note": "Wall clock measured while independent reproducibility checks ran on the same computer."
 }

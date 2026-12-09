@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm
+from matplotlib.patches import Rectangle
 
 from gravity_trade.preprocessing import CORE
 
@@ -32,6 +33,17 @@ LABELS = {
     "col_dep_ever": "Past colonial dependency",
     "comleg_posttrans": "Common legal origin after transition",
     "fta_wto": "WTO-recorded trade agreement",
+    # CEPII V202211 ships these codes in its Label_legal_new CSV files.
+    "legal_new_o_1.0": "Exporter legal origin: French civil law",
+    "legal_new_o_2.0": "Exporter legal origin: British common law",
+    "legal_new_o_3.0": "Exporter legal origin: German civil law",
+    "legal_new_o_4.0": "Exporter legal origin: Scandinavian law",
+    "legal_new_o_5.0": "Exporter legal origin: Socialist law",
+    "legal_new_d_1.0": "Importer legal origin: French civil law",
+    "legal_new_d_2.0": "Importer legal origin: British common law",
+    "legal_new_d_3.0": "Importer legal origin: German civil law",
+    "legal_new_d_4.0": "Importer legal origin: Scandinavian law",
+    "legal_new_d_5.0": "Importer legal origin: Socialist law",
     "year": "Trade year",
     "gatt_o": "Exporter in GATT",
     "wto_o": "Exporter in WTO",
@@ -587,13 +599,15 @@ def plot_lorenz(
     ax.plot([0, 1], [0, 1], "--", color="#76848c", linewidth=1)
     ax.annotate(
         f"Random · Gini {gini['Random']:.3f}",
-        (0.48, 0.48),
+        (0.64, 0.64),
         xytext=(0, 7),
         textcoords="offset points",
     )
+    inset = ax.inset_axes((0.12, 0.55, 0.46, 0.40))
     for i, (name, (x, y)) in enumerate(curves.items()):
         color = (*COLORS, "#6D5597", "#383636")[i]
         ax.plot(x, y, color=color)
+        inset.plot(x, y, color=color, linewidth=1.2)
         xx = (0.95, 0.94, 0.93, 0.92)[i]
         yy = np.interp(xx, x, y)
         ax.annotate(
@@ -610,6 +624,17 @@ def plot_lorenz(
         title="Trade concentration by model ranking",
         xlim=(0, 1),
         ylim=(0, 1),
+    )
+    inset.set(
+        xlim=(0.90, 0.99),
+        ylim=(0, 0.25),
+        xticks=[0.90, 0.94, 0.98],
+        yticks=[0, 0.10, 0.20],
+    )
+    inset.tick_params(labelsize=7, length=2)
+    inset.set_title("Zoom on the highest ranks", fontsize=8, pad=3)
+    ax.add_patch(
+        Rectangle((0.90, 0), 0.09, 0.25, fill=False, edgecolor="#76848c", alpha=0.5)
     )
     fig.savefig(out / "lorenz.png", dpi=180)
     plt.close(fig)
@@ -706,19 +731,24 @@ def plot_learning_curve(trace: pd.DataFrame, markers: pd.DataFrame, out: Path) -
     begin = max(1, int(markers.stopping_iteration.min()) - 250)
     late = trace.loc[trace.iteration.ge(begin)]
     zoom.plot(late.iteration, late.validation_mse, color=COLORS[1], linewidth=1.6)
+    cap = int(trace.iteration.iloc[-1])
     for i, marker in enumerate(markers.itertuples()):
         position = int(marker.stopping_iteration)
-        loss = float(trace.validation_mse.iloc[position - 1])
+        event = "cap at" if position == cap else "stop at"
+        align_right = position - begin > (cap - begin) * 0.30
         color = "#52636c" if i else "#77443a"
         zoom.axvline(position, color=color, linestyle=":" if i else "--", linewidth=1)
         zoom.annotate(
-            f"Δ={float(marker.min_delta):g} · stop at {position:,}",
-            (position, loss),
+            f"Δ={float(marker.min_delta):g} · {event} {position:,}",
+            (position, 0.93 - 0.08 * i),
+            xycoords=zoom.get_xaxis_transform(),
+            xytext=(-5 if align_right else 5, 0),
             textcoords="offset points",
-            xytext=(-4, 13 + 10 * i),
             fontsize=8,
-            ha="right",
+            ha="right" if align_right else "left",
+            va="top",
             color=color,
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1},
         )
     zoom.set(
         xlabel="Boosting iteration",
@@ -767,5 +797,81 @@ def plot_conditioned_distance(summary: pd.DataFrame, out: Path) -> None:
         title="Distance and exports within lagged GDP-product tertiles",
     )
     ax.margins(x=0.13)
+    ax.set_xlim(left=0, right=summary.distance_km.max() * 1.18)
     fig.savefig(out / "distance_by_gdp.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_annual_composition(annual: pd.DataFrame, out: Path) -> None:
+    """Draw changes in sample coverage and log exports.
+
+    Args:
+        annual: Year-indexed counts and log-trade means.
+        out: Destination directory for the plot.
+
+    Returns:
+        None.
+    """
+    fig, (rows, pairs, trade) = plt.subplots(
+        3, 1, sharex=True, figsize=(9, 7), layout="constrained"
+    )
+    for ax, column, title in (
+        (rows, "observations", "Directed trade observations"),
+        (pairs, "pairs", "Undirected country pairs"),
+    ):
+        ax.plot(
+            annual.index, annual[column], color=COLORS[0], marker=".", linewidth=1.5
+        )
+        ax.set_ylabel(title)
+        ax.yaxis.set_major_formatter("{x:,.0f}")
+    for column, title, color in (
+        ("mean_log_trade", "All observations", "#242f36"),
+        ("previously_observed_mean", "Pair seen earlier", COLORS[0]),
+        ("first_observed_mean", "Pair first seen in this year", COLORS[1]),
+    ):
+        series = annual[column].dropna()
+        trade.plot(series.index, series, color=color, marker=".", linewidth=1.4)
+        trade.annotate(
+            title,
+            (series.index[-1], series.iloc[-1]),
+            xytext=(5, 0),
+            textcoords="offset points",
+            color=color,
+            fontsize=8,
+            va="center"
+            if column == "first_observed_mean"
+            else ("bottom" if column == "previously_observed_mean" else "top"),
+        )
+    trade.set(xlabel="Trade year", ylabel="Mean log exports", xlim=(1995.5, 2026))
+    trade.set_xticks([1996, 2000, 2005, 2010, 2015, 2020])
+    fig.suptitle("Pairs first observed after 1996 tend to trade less", fontsize=13)
+    fig.savefig(out / "annual_composition.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_feature_outliers(data: pd.DataFrame, features: list[str], out: Path) -> None:
+    """Show logged predictor distributions with their full observed ranges.
+
+    Args:
+        data: Cleaned observations with logged gravity features.
+        features: Columns to plot.
+        out: Destination directory for the plot.
+
+    Returns:
+        None.
+    """
+    fig, axes = plt.subplots(2, 3, figsize=(10, 5.7), layout="constrained")
+    for ax, feature in zip(axes.flat, features, strict=False):
+        values = data[feature].dropna()
+        ax.hist(values, bins=50, color=COLORS[0])
+        for quantile in values.quantile([0.01, 0.99]):
+            ax.axvline(quantile, color=COLORS[1], linewidth=1, linestyle="--")
+        ax.set(xlabel=label(feature), ylabel="Rows")
+        ax.ticklabel_format(axis="y", style="plain")
+    for ax in list(axes.flat)[len(features) :]:
+        ax.set_visible(False)
+    fig.suptitle(
+        "Logged size and distance distributions · dashed lines at the 1st and 99th percentiles"
+    )
+    fig.savefig(out / "feature_outliers.png", dpi=180)
     plt.close(fig)

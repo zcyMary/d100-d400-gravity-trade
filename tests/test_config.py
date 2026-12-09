@@ -10,7 +10,7 @@ from gravity_trade.config import CONFIG, load_config
 
 
 @pytest.mark.parametrize(
-    ("key", "value"), [("trials", "20"), ("typo", 20), ("threads", 0)]
+    ("key", "value"), [("trials", "20"), ("typo", 20), ("threads", 0), ("threads", -1)]
 )
 def test_config_rejects_invalid_tree_settings(
     tmp_path: Path, key: str, value: object

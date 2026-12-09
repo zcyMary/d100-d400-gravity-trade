@@ -1,12 +1,13 @@
 """Select model settings using only grouped training observations."""
 
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import optuna
 import pandas as pd
-from joblib import cpu_count
 from lightgbm import early_stopping
 from sklearn.base import clone
 from sklearn.model_selection import (
@@ -146,28 +147,14 @@ def prepare_tree_folds(
     return prepared_folds
 
 
-def trial_resources(base: Pipeline) -> tuple[Pipeline, int]:
-    """Allocate the configured total CPU budget among independent fits.
-
-    Args:
-        base: An unfitted pipeline whose preprocessors and estimator can be cloned.
-
-    Returns:
-        Worker pipeline with its thread allocation and number of workers.
-    """
-    settings = CONFIG["lgbm"]
-    budget = cpu_count() if settings["threads"] == -1 else settings["threads"]
-    workers = max(1, min(settings["parallel_trials"], budget // 2))
-    return clone(base).set_params(estimator__n_jobs=max(1, budget // workers)), workers
-
-
 def tune_trees(
     train: pd.DataFrame, csv_path: Path, cv: GroupKFold, refit_data: pd.DataFrame
 ) -> tuple[Pipeline, dict[str, Any]]:
     """Select settings with Optuna, then refit at the median stopping round.
 
-    Every completed trial scores all outer pair-grouped folds. The first
-    fold's independent stopping-set loss supplies Optuna's pruning signal.
+    Trials run sequentially so TPE and pruning see trials in a fixed order.
+    The first fold supplies the pruning signal. After it completes, the
+    remaining folds can run concurrently and are scored in split order.
 
     Args:
         train: Prepared observations assigned to training.
@@ -180,7 +167,6 @@ def tune_trees(
     """
     settings = CONFIG["lgbm"]
     base = pipeline("LGBM", FEATURES)
-    worker_base, workers = trial_resources(base)
     folds = prepare_tree_folds(train, base, cv)
     sampler = optuna.samplers.TPESampler(seed=SEED)
     pruner = optuna.pruners.MedianPruner(
@@ -189,6 +175,9 @@ def tune_trees(
         interval_steps=settings["pruning_interval"],
     )
     study = optuna.create_study(direction="minimize", sampler=sampler, pruner=pruner)
+
+    threads = settings["threads"]
+    fold_workers = min(len(folds) - 1, threads)
 
     def objective(trial: optuna.Trial) -> float:
         """Execute the objective step.
@@ -212,7 +201,6 @@ def tune_trees(
                 "min_child_samples", *settings["min_child_samples"]
             ),
         }
-        errors, iterations = [], []
 
         def prune(env: Any) -> None:
             """Execute the prune step.
@@ -229,9 +217,22 @@ def tune_trees(
             if trial.should_prune():
                 raise optuna.TrialPruned(f"Pruned at tree {env.iteration + 1}")
 
-        for fold, (x_fit, y_fit, x_stop, y_stop, x_val, y_val) in enumerate(folds):
-            model = clone(worker_base[-1]).set_params(
-                n_estimators=settings["max_estimators"], **params
+        def fit_fold(
+            fold: TreeFold, *, jobs: int, monitor: bool = False
+        ) -> tuple[float, int]:
+            """Fit one fold and score its outer validation set.
+
+            Args:
+                fold: Prepared fit, stopping, and outer validation matrices.
+                jobs: Fixed LightGBM thread count allocated to this fold.
+                monitor: Whether to report the trajectory to Optuna for pruning.
+
+            Returns:
+                Outer log-trade MSE and the best boosting iteration.
+            """
+            x_fit, y_fit, x_stop, y_stop, x_val, y_val = fold
+            model = clone(base[-1]).set_params(
+                n_estimators=settings["max_estimators"], n_jobs=jobs, **params
             )
             callbacks: list[Any] = [
                 early_stopping(
@@ -240,7 +241,7 @@ def tune_trees(
                     verbose=False,
                 )
             ]
-            if fold == 0:
+            if monitor:
                 callbacks.append(prune)
             model.fit(
                 x_fit,
@@ -250,16 +251,24 @@ def tune_trees(
                 eval_metric="l2",
                 callbacks=callbacks,
             )
-            iterations.append(int(model.best_iteration_))
-            errors.append(
-                float(np.mean((model.predict(x_val) - y_val.to_numpy()) ** 2))
-            )
+            error = float(np.mean((model.predict(x_val) - y_val.to_numpy()) ** 2))
+            return error, int(model.best_iteration_)
+
+        first = fit_fold(folds[0], jobs=threads, monitor=True)
+        with ThreadPoolExecutor(max_workers=fold_workers) as executor:
+            score_fold = partial(fit_fold, jobs=threads // fold_workers)
+            remaining = list(executor.map(score_fold, folds[1:]))
+        scores = [first, *remaining]
+        errors = [error for error, _ in scores]
+        iterations = [iteration for _, iteration in scores]
         trial.set_user_attr("fold_mse", errors)
         trial.set_user_attr("fold_iterations", iterations)
         return float(np.mean(errors))
 
-    study.optimize(objective, n_trials=settings["trials"], n_jobs=workers)
-    study.trials_dataframe().to_csv(csv_path, index=False)
+    study.optimize(objective, n_trials=settings["trials"], n_jobs=1)
+    study.trials_dataframe(
+        attrs=("number", "value", "params", "user_attrs", "state")
+    ).to_csv(csv_path, index=False)
     winner = study.best_trial
     iterations = winner.user_attrs["fold_iterations"]
     best = {**winner.params, "n_estimators": int(np.median(iterations))}

@@ -44,12 +44,11 @@ class LightGBMSettings(StrictSettings):
     stopping_rounds: PositiveInt
     stopping_min_delta: Annotated[float, Field(ge=0)]
     stopping_size: Fraction
-    threads: int
-    parallel_trials: PositiveInt
+    threads: PositiveInt
 
     @model_validator(mode="after")
-    def validate_budget(self) -> "LightGBMSettings":
-        """Check the order of search bounds and the exact meaning of threads.
+    def validate_bounds(self) -> "LightGBMSettings":
+        """Check that each search interval is ordered.
 
         Args:
             None.
@@ -66,8 +65,6 @@ class LightGBMSettings(StrictSettings):
             lower, upper = getattr(self, name)
             if lower > upper:
                 raise ValueError(f"{name} bounds must be in increasing order.")
-        if self.threads != -1 and self.threads < 1:
-            raise ValueError("threads must be -1 or a positive integer.")
         return self
 
 

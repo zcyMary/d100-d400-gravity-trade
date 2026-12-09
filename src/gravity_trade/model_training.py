@@ -26,7 +26,7 @@ from gravity_trade.preprocessing import (
     LINKS,
     POLICIES,
 )
-from gravity_trade.tuning import trial_resources, tune, tuning_sample
+from gravity_trade.tuning import tune, tuning_sample
 
 MODELS = ("GLM", "LGBM")
 
@@ -124,6 +124,7 @@ def feature_ladder(
         ("+ Year and lagged population", CORE + LINKS + POLICIES + CONTEXT),
     )
     sample = tuning_sample(train)
+    workers = min(len(blocks), CONFIG["lgbm"]["threads"]) if name == "LGBM" else 1
 
     def fit_block(block: tuple[str, list[str]]) -> dict[str, Any]:
         """Execute the fit block step.
@@ -137,7 +138,7 @@ def feature_ladder(
         label, columns = block
         model = pipeline(name, columns, **params)
         if name == "LGBM":
-            model, _ = trial_resources(model)
+            model.set_params(estimator__n_jobs=CONFIG["lgbm"]["threads"] // workers)
         pred = model.fit(sample, sample.log_trade).predict(test)
         return {
             "model": name,
@@ -148,7 +149,7 @@ def feature_ladder(
             **score(test.log_trade, pred),
         }
 
-    with ThreadPoolExecutor(max_workers=4 if name == "LGBM" else 1) as executor:
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         rows = list(executor.map(fit_block, blocks))
     return [
         *rows,
@@ -243,9 +244,8 @@ def alternative_models(
         Returns:
             Score and fit-scope metadata for the specified monotonicity setting.
         """
-        model, _ = trial_resources(
-            pipeline("LGBM", numeric, constrained=constrained, **params)
-        )
+        model = pipeline("LGBM", numeric, constrained=constrained, **params)
+        model.set_params(estimator__n_jobs=CONFIG["lgbm"]["threads"] // workers)
         pred = model.fit(sample, sample.log_trade).predict(test)
         return {
             "constrained": constrained,
@@ -253,7 +253,8 @@ def alternative_models(
             **score(test.log_trade, pred),
         }
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    workers = min(2, CONFIG["lgbm"]["threads"])
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         monotonic = list(executor.map(curve, (False, True)))
     pd.DataFrame(monotonic).to_csv(out / "monotonic.csv", index=False)
     mean = sample.tradeflow_baci.mean()

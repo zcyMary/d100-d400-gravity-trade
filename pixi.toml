@@ -23,6 +23,7 @@ pre-commit-hooks = "*"
 matplotlib-base = "*"
 pytest = "*"
 jupyterlab = "*"
+ipywidgets = "*"
 ruff = "*"
 pre-commit = "*"
 

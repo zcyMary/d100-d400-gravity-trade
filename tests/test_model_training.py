@@ -63,7 +63,7 @@ def test_score() -> None:
 def test_tree_search_uses_grouped_early_stopping(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Run one real tree candidate with a small grouped validation fixture."""
+    """Compare grouped Optuna searches at two fixed LightGBM budgets."""
     from gravity_trade.config import CONFIG
     from gravity_trade.preprocessing import CATEGORICAL, FEATURES, MULTILATERAL
     from gravity_trade.tuning import tune
@@ -93,6 +93,13 @@ def test_tree_search_uses_grouped_early_stopping(
     assert result["attempted_trials"] == 3
     assert max(result["early_stopping_fold_iterations"]) <= 10
     assert model.predict(data).shape == (n,)
+
+    monkeypatch.setitem(CONFIG["lgbm"], "threads", 4)
+    repeat_path = tmp_path / "cv-four-threads.csv"
+    repeated_model, repeated_result = tune("LGBM", data, repeat_path)
+    assert repeated_result == result
+    assert repeat_path.read_bytes() == out.read_bytes()
+    np.testing.assert_array_equal(repeated_model.predict(data), model.predict(data))
 
 
 def test_tuning_sample_keeps_complete_pairs(monkeypatch: pytest.MonkeyPatch) -> None:

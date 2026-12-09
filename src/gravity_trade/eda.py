@@ -176,3 +176,40 @@ def conditioned_distance(train: pd.DataFrame) -> pd.DataFrame:
     result = pd.concat([overall, grouped], ignore_index=True)
     result["distance_km"] = result.bin.map(centers)
     return result
+
+
+def annual_composition(data: pd.DataFrame) -> pd.DataFrame:
+    """Summarize row counts, pair counts and trade for each sample year.
+
+    Args:
+        data: Cleaned positive-trade observations with undirected pair IDs.
+
+    Returns:
+        Annual counts and mean log exports overall and by first sample appearance.
+    """
+    first_year = data.groupby("pair_id").year.transform("min")
+    annual = data.groupby("year").agg(
+        observations=("pair_id", "size"),
+        pairs=("pair_id", "nunique"),
+        mean_log_trade=("log_trade", "mean"),
+    )
+    new = data.year.eq(first_year)
+    annual["first_observed_mean"] = data.loc[new].groupby("year").log_trade.mean()
+    annual["previously_observed_mean"] = data.loc[~new].groupby("year").log_trade.mean()
+    annual["first_observed_rows"] = data.loc[new].groupby("year").size()
+    annual["first_observed_rows"] = annual.first_observed_rows.fillna(0).astype(int)
+    return annual
+
+
+def feature_outliers(data: pd.DataFrame) -> pd.DataFrame:
+    """Summarize the observed tails of the numeric gravity features.
+
+    Args:
+        data: Cleaned observations with logged lagged size and distance features.
+
+    Returns:
+        Nonmissing counts, extrema, and selected quantiles for each feature.
+    """
+    features = CORRELATION_FEATURES[:5]
+    summary = data[features].describe(percentiles=[0.01, 0.25, 0.5, 0.75, 0.99]).T
+    return summary[["count", "min", "1%", "25%", "50%", "75%", "99%", "max"]]
