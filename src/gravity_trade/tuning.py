@@ -72,17 +72,15 @@ def tune(
     return tune_trees(train, csv_path, cv)
 
 
-def tune_trees(
-    train: pd.DataFrame, csv_path: Path, cv: GroupKFold
-) -> tuple[Pipeline, dict[str, Any]]:
-    """Score outer folds after early stopping on separate inner grouped holdouts.
+TreeFold = tuple[Any, pd.Series, Any, pd.Series, Any, pd.Series]
 
-    Preprocessing is fit only on the inner fit portion. The median of the winning
-    trial's fold-specific best iterations sets the size of the final full refit.
-    """
+
+def prepare_tree_folds(
+    train: pd.DataFrame, base: Pipeline, cv: GroupKFold
+) -> list[TreeFold]:
+    """Cache fold-local matrices for fitting, early stopping, and outer scoring."""
     settings = CONFIG["lgbm"]
-    base = pipeline("LGBM", FEATURES)
-    prepared_folds = []
+    prepared_folds: list[TreeFold] = []
     for fit_ids, val_ids in cv.split(train, groups=train.pair_id):
         outer_train, validation = train.iloc[fit_ids], train.iloc[val_ids]
         inner = GroupShuffleSplit(
@@ -102,29 +100,104 @@ def tune_trees(
                 validation.log_trade,
             )
         )
-    records = []
+    return prepared_folds
+
+
+def tree_trial(
+    base: Pipeline, folds: list[TreeFold], params: dict[str, Any], limit: int
+) -> tuple[list[float], list[int]]:
+    """Fit the candidate at each fold's inner holdout and score its outer fold."""
+    errors: list[float] = []
+    iterations: list[int] = []
+    for x_fit, y_fit, x_stop, y_stop, x_val, y_val in folds:
+        estimator = clone(base[-1]).set_params(n_estimators=limit, **params)
+        estimator.fit(
+            x_fit,
+            y_fit,
+            eval_X=x_stop,
+            eval_y=y_stop,
+            eval_metric="l2",
+            callbacks=[
+                early_stopping(CONFIG["lgbm"]["stopping_rounds"], verbose=False)
+            ],
+        )
+        iterations.append(estimator.best_iteration_)
+        errors.append(
+            float(np.mean((estimator.predict(x_val) - y_val.to_numpy()) ** 2))
+        )
+    return errors, iterations
+
+
+def finalize_trees(
+    train: pd.DataFrame,
+    base: Pipeline,
+    folds: list[TreeFold],
+    records: list[dict[str, Any]],
+    csv_path: Path,
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Extend the winner's iteration budget when its median is near the cap.
+
+    Candidate ranking uses the same initial budget for all configurations. Only
+    the selected candidate is rescored with the larger limit if necessary.
+    """
+    settings = CONFIG["lgbm"]
+    winner = min(records, key=lambda row: row["cv_mse"])
+    params = {key: winner[key] for key in estimator_grid("LGBM")[0]}
+    iterations = [
+        int(winner[f"fold_{idx}_best_iteration"]) for idx in range(1, len(folds) + 1)
+    ]
+    limit = settings["max_estimators"]
+    validation_mse = float(winner["cv_mse"])
+    if (
+        settings["extended_estimators"] > limit
+        and np.median(iterations) > limit - settings["stopping_rounds"]
+    ):
+        limit = settings["extended_estimators"]
+        errors, iterations = tree_trial(base, folds, params, limit)
+        validation_mse = float(np.mean(errors))
+        winner["extended_cv_mse"] = validation_mse
+        winner["extended_n_estimators"] = int(np.median(iterations))
+        for idx, (error, step) in enumerate(zip(errors, iterations, strict=True), 1):
+            winner[f"extended_fold_{idx}_mse"] = error
+            winner[f"extended_fold_{idx}_best_iteration"] = step
+        print(
+            f"{csv_path.stem} extended trial {winner['trial']}: {iterations}",
+            flush=True,
+        )
+    pd.DataFrame(records).to_csv(csv_path, index=False)
+    best = {**params, "n_estimators": int(np.median(iterations))}
+    model = base.set_params(
+        **{f"estimator__{key}": value for key, value in best.items()}
+    )
+    return model.fit(train, train.log_trade), {
+        "parameters": best,
+        "cv_mse": validation_mse,
+        "initial_cv_mse": float(winner["cv_mse"]),
+        "iteration_cap": limit,
+        "median_in_stopping_window": bool(
+            np.median(iterations) > limit - settings["stopping_rounds"]
+        ),
+    }
+
+
+def tune_trees(
+    train: pd.DataFrame, csv_path: Path, cv: GroupKFold
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Score outer folds after early stopping on separate inner grouped holdouts.
+
+    Preprocessing is fit only on the inner fit portion. The median of the winning
+    trial's fold-specific best iterations sets the size of the final full refit.
+    """
+    settings = CONFIG["lgbm"]
+    base = pipeline("LGBM", FEATURES)
+    folds = prepare_tree_folds(train, base, cv)
+    records: list[dict[str, Any]] = []
     for trial, candidate in enumerate(estimator_grid("LGBM"), start=1):
         params = {
             key: value.item() if isinstance(value, np.generic) else value
             for key, value in candidate.items()
         }
-        errors, iterations = [], []
-        for x_fit, y_fit, x_stop, y_stop, x_val, y_val in prepared_folds:
-            estimator = clone(base[-1]).set_params(
-                n_estimators=settings["max_estimators"], **params
-            )
-            estimator.fit(
-                x_fit,
-                y_fit,
-                eval_X=x_stop,
-                eval_y=y_stop,
-                eval_metric="l2",
-                callbacks=[early_stopping(settings["stopping_rounds"], verbose=False)],
-            )
-            iterations.append(estimator.best_iteration_)
-            errors.append(
-                float(np.mean((estimator.predict(x_val) - y_val.to_numpy()) ** 2))
-            )
+        errors, iterations = tree_trial(base, folds, params, settings["max_estimators"])
         mse = float(np.mean(errors))
         records.append(
             {
@@ -144,8 +217,4 @@ def tune_trees(
             flush=True,
         )
         pd.DataFrame(records).to_csv(csv_path, index=False)
-    winner = min(records, key=lambda row: row["cv_mse"])
-    best = {key: winner[key] for key in [*estimator_grid("LGBM")[0], "n_estimators"]}
-    return base.set_params(
-        **{f"estimator__{key}": value for key, value in best.items()}
-    ).fit(train, train.log_trade), {"parameters": best, "cv_mse": winner["cv_mse"]}
+    return finalize_trees(train, base, folds, records, csv_path)

@@ -75,6 +75,7 @@ def test_tree_search_uses_grouped_early_stopping(
     data["log_trade"] = data.log_gdp_o_lag - data.log_dist
     monkeypatch.setitem(CONFIG["lgbm"], "trials", 1)
     monkeypatch.setitem(CONFIG["lgbm"], "max_estimators", 10)
+    monkeypatch.setitem(CONFIG["lgbm"], "extended_estimators", 10)
     monkeypatch.setitem(CONFIG["lgbm"], "stopping_rounds", 2)
     monkeypatch.setitem(CONFIG["lgbm"], "threads", 1)
     out = tmp_path / "cv.csv"

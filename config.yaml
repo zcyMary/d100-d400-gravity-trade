@@ -14,6 +14,7 @@ lgbm:
   min_child_weight: [0.1, 256.0]
   min_child_samples: [30, 200]
   max_estimators: 850
+  extended_estimators: 1600
   stopping_rounds: 35
   stopping_size: 0.15
   threads: 4
