@@ -84,7 +84,7 @@ def eda(data: pd.DataFrame, out: Path) -> None:
 def data_quality(data: pd.DataFrame, out: Path) -> None:
     """Plot remaining predictor missingness and the small-value trade tail."""
     missing = data.drop(columns=["tradeflow_baci", "log_trade"]).isna().mean() * 100
-    missing = missing.loc[missing.ge(0.01)].nlargest(12).sort_values()
+    missing = missing.loc[missing.ge(0.05)].nlargest(12).sort_values()
     tiny = 100 * data.tradeflow_baci.lt(1).mean()
     fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4), layout="constrained")
     bars = left.barh([label(name) for name in missing.index], missing, color=COLORS[0])
