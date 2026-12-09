@@ -33,7 +33,14 @@ CORRELATION_FEATURES = [
 
 
 def active_links(raw: pd.DataFrame) -> pd.DataFrame:
-    """Keep cross-border observations between existing economies in target years."""
+    """Keep cross-border observations between existing economies in target years.
+
+    Args:
+        raw: Raw CEPII country-pair-year records.
+
+    Returns:
+        Raw observations restricted to existing cross-border country pairs.
+    """
     return raw.loc[
         raw.year.between(1996, 2020)
         & raw.country_exists_o.eq(1)
@@ -45,7 +52,14 @@ def active_links(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def coverage_by_year(raw: pd.DataFrame) -> pd.DataFrame:
-    """Return raw percent missing by year among active cross-border links."""
+    """Return raw percent missing by year among active cross-border links.
+
+    Args:
+        raw: Raw CEPII country-pair-year records.
+
+    Returns:
+        Missingness percentages with variables in rows and trade years in columns.
+    """
     cols = [
         "tradeflow_baci",
         "gdp_o",
@@ -62,6 +76,12 @@ def reciprocal_trade(data: pd.DataFrame) -> pd.DataFrame:
 
     A is the alphabetically first ISO code. Duplicate direction-year rows, if
     present, are averaged on the log scale before requiring both directions.
+
+    Args:
+        data: Input observations in the format described above.
+
+    Returns:
+        Pair-year log trade in both directions.
     """
     direction = np.where(data.iso3_o.lt(data.iso3_d), "a_to_b", "b_to_a")
     pairs = data.assign(direction=direction).pivot_table(
@@ -74,13 +94,27 @@ def reciprocal_trade(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def mirror_trade(raw: pd.DataFrame) -> pd.DataFrame:
-    """Return log-positive BACI and contemporary Comtrade declarations."""
+    """Return log-positive BACI and contemporary Comtrade declarations.
+
+    Args:
+        raw: Raw CEPII country-pair-year records.
+
+    Returns:
+        Observed BACI and Comtrade values transformed to logs.
+    """
     trades = active_links(raw)[["tradeflow_baci", *MIRROR_COLUMNS]]
     return np.log(trades.where(trades.gt(0))).dropna(subset=["tradeflow_baci"])
 
 
 def category_effects(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Summarize observed log-trade contrasts and their sample sizes by group."""
+    """Summarize observed log-trade contrasts and their sample sizes by group.
+
+    Args:
+        data: Input observations in the format described above.
+
+    Returns:
+        Sorted binary contrasts and agreement-type summaries.
+    """
     binary = []
     for name in (feature for feature in BINARY if feature in data):
         if not data[name].dropna().isin([0, 1]).all():
@@ -105,3 +139,40 @@ def category_effects(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     codes = rta.index.astype(str).str.removesuffix(".0")
     rta.index = codes.map(lambda code: RTA_LABELS.get(code, code))
     return pd.DataFrame(binary).sort_values("contrast"), rta.sort_values("contrast")
+
+
+def conditioned_distance(train: pd.DataFrame) -> pd.DataFrame:
+    """Summarize the training distance relationship by GDP-product tertile.
+
+    Args:
+        train: Training rows with log distance, lagged GDP, and log trade.
+
+    Returns:
+        Pooled and within-tertile means on a common training distance grid.
+    """
+    rows = (
+        train[["log_dist", "log_trade", "log_gdp_o_lag", "log_gdp_d_lag"]]
+        .dropna()
+        .copy()
+    )
+    rows["bin"] = pd.qcut(rows.log_dist, 25, labels=False, duplicates="drop")
+    rows["gdp_group"] = pd.qcut(
+        rows.log_gdp_o_lag + rows.log_gdp_d_lag,
+        3,
+        labels=["Low GDP product", "Middle GDP product", "High GDP product"],
+    )
+    centers = np.exp(rows.groupby("bin").log_dist.mean())
+    grouped = (
+        rows.groupby(["bin", "gdp_group"], observed=True)
+        .log_trade.agg(["mean", "size"])
+        .reset_index()
+    )
+    overall = (
+        rows.groupby("bin")
+        .log_trade.agg(["mean", "size"])
+        .reset_index()
+        .assign(gdp_group="Pooled")
+    )
+    result = pd.concat([overall, grouped], ignore_index=True)
+    result["distance_km"] = result.bin.map(centers)
+    return result

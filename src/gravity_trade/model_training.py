@@ -1,6 +1,8 @@
 """Train and evaluate the predeclared gravity experiment."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import md5
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -8,11 +10,12 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit, train_test_split
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
 from gravity_trade.config import CONFIG, SEED
 from gravity_trade.evaluation import diagnostics, score
+from gravity_trade.model_checks import learning_curve, validate_dalex_pdp
 from gravity_trade.models import pipeline
 from gravity_trade.paths import PREPARED, RESULTS
 from gravity_trade.preprocessing import (
@@ -23,25 +26,46 @@ from gravity_trade.preprocessing import (
     LINKS,
     POLICIES,
 )
-from gravity_trade.tuning import tune
+from gravity_trade.tuning import trial_resources, tune, tuning_sample
 
 MODELS = ("GLM", "LGBM")
 
 
 def split_pairs(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Split directed observations by undirected pair, then check disjointness."""
-    splitter = GroupShuffleSplit(
-        n_splits=1, test_size=CONFIG["test_size"], random_state=SEED
-    )
-    a, b = next(splitter.split(data, groups=data.pair_id))
-    train, test = data.iloc[a], data.iloc[b]
+    """Split directed observations by undirected pair, then check disjointness.
+
+    Args:
+        data: Input observations in the format described above.
+
+    Returns:
+        Training and holdout frames with disjoint undirected pair IDs.
+    """
+    threshold = int(CONFIG["test_size"] * (1 << 128))
+    unique = data.pair_id.unique()
+    held_out = {
+        pair: int.from_bytes(
+            md5(f"{SEED}:{pair}".encode(), usedforsecurity=False).digest(), "big"
+        )
+        < threshold
+        for pair in unique
+    }
+    is_test = data.pair_id.map(held_out)
+    train, test = data.loc[~is_test], data.loc[is_test]
     if not set(train.pair_id).isdisjoint(test.pair_id):
         raise RuntimeError("Undirected pair leakage across the holdout.")
     return train, test
 
 
 def baselines(train: pd.DataFrame, test: pd.DataFrame) -> dict[str, np.ndarray]:
-    """Predict test records using the training mean, year means, and core OLS."""
+    """Predict test records using the training mean, year means, and core OLS.
+
+    Args:
+        train: Prepared observations assigned to training.
+        test: Prepared observations assigned to the evaluation partition.
+
+    Returns:
+        Predictions from the constant mean, year mean, and core OLS.
+    """
     y = train.log_trade
     return {
         "Training mean": np.repeat(y.mean(), len(test)),
@@ -55,7 +79,15 @@ def baselines(train: pd.DataFrame, test: pd.DataFrame) -> dict[str, np.ndarray]:
 def fit_primary(
     train: pd.DataFrame, out: Path
 ) -> tuple[dict[str, Pipeline], dict[str, Any]]:
-    """Run the primary searches and persist fitted pipelines and CV results."""
+    """Run the primary searches and persist fitted pipelines and CV results.
+
+    Args:
+        train: Prepared observations assigned to training.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        Fitted primary pipelines and their tuning selections.
+    """
     fitted, chosen = {}, {}
     for name in MODELS:
         start = perf_counter()
@@ -73,29 +105,61 @@ def feature_ladder(
     params: dict[str, Any],
     final: np.ndarray,
 ) -> list[dict[str, Any]]:
-    """Compare nested feature sets on a fixed holdout and fixed hyperparameters."""
+    """Compare nested feature sets on a fixed holdout and fixed hyperparameters.
+
+    Args:
+        name: Model name or source feature key, as applicable.
+        train: Prepared observations assigned to training.
+        test: Prepared observations assigned to the evaluation partition.
+        params: Selected hyperparameters for the final estimator.
+        final: Predictions from the already fitted full-data primary pipeline.
+
+    Returns:
+        One evaluation record per feature block and the reused final fit.
+    """
     blocks = (
         ("Core gravity", CORE),
         ("+ Geography and history", CORE + LINKS),
         ("+ Policy and political distance", CORE + LINKS + POLICIES),
         ("+ Year and lagged population", CORE + LINKS + POLICIES + CONTEXT),
     )
-    rows = [
-        {
+    sample = tuning_sample(train)
+
+    def fit_block(block: tuple[str, list[str]]) -> dict[str, Any]:
+        """Execute the fit block step.
+
+        Args:
+            block: Feature block label and ordered predictor names.
+
+        Returns:
+            Score and fit-scope metadata for one feature subset.
+        """
+        label, columns = block
+        model = pipeline(name, columns, **params)
+        if name == "LGBM":
+            model, _ = trial_resources(model)
+        pred = model.fit(sample, sample.log_trade).predict(test)
+        return {
             "model": name,
             "features": label,
-            **score(
-                test.log_trade,
-                pipeline(name, columns, **params)
-                .fit(train, train.log_trade)
-                .predict(test),
-            ),
+            "train_scope": f"{CONFIG['tuning_fraction']:.0%} tuning pairs",
+            "train_rows": len(sample),
+            "train_pairs": int(sample.pair_id.nunique()),
+            **score(test.log_trade, pred),
         }
-        for label, columns in blocks
-    ]
+
+    with ThreadPoolExecutor(max_workers=4 if name == "LGBM" else 1) as executor:
+        rows = list(executor.map(fit_block, blocks))
     return [
         *rows,
-        {"model": name, "features": "+ Remoteness", **score(test.log_trade, final)},
+        {
+            "model": name,
+            "features": "+ Remoteness",
+            "train_scope": "Full primary fit (reused)",
+            "train_rows": len(train),
+            "train_pairs": int(train.pair_id.nunique()),
+            **score(test.log_trade, final),
+        },
     ]
 
 
@@ -105,7 +169,17 @@ def split_sensitivity(
     test: pd.DataFrame,
     chosen: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Refit fixed primary settings for future and random-row sensitivity."""
+    """Refit fixed primary settings for future and random-row sensitivity.
+
+    Args:
+        data: Input observations in the format described above.
+        train: Prepared observations assigned to training.
+        test: Prepared observations assigned to the evaluation partition.
+        chosen: Hyperparameter selections indexed by estimator name.
+
+    Returns:
+        Score records for historical and random-row refits.
+    """
     cutoff = CONFIG["future_start"]
     earlier, future = train.loc[train.year.lt(cutoff)], test.loc[test.year.ge(cutoff)]
     row_train, row_test = train_test_split(
@@ -141,16 +215,49 @@ def split_sensitivity(
 def alternative_models(
     train: pd.DataFrame, test: pd.DataFrame, params: dict[str, Any], out: Path
 ) -> None:
-    """Save constrained-tree and level-scale core Poisson comparisons."""
+    """Save constrained-tree and level-scale core Poisson comparisons.
+
+    Args:
+        train: Prepared observations assigned to training.
+        test: Prepared observations assigned to the evaluation partition.
+        params: Selected hyperparameters for the final estimator.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     numeric = [column for column in FEATURES if column not in CATEGORICAL]
-    monotonic = []
-    for constrained in (False, True):
-        model = pipeline("LGBM", numeric, constrained=constrained, **params)
-        pred = model.fit(train, train.log_trade).predict(test)
-        monotonic.append({"constrained": constrained, **score(test.log_trade, pred)})
+    sample = tuning_sample(train)
+    sample_fields = {
+        "train_scope": f"{CONFIG['tuning_fraction']:.0%} tuning pairs",
+        "train_rows": len(sample),
+        "train_pairs": int(sample.pair_id.nunique()),
+    }
+
+    def curve(constrained: bool) -> dict[str, Any]:
+        """Execute the curve step.
+
+        Args:
+            constrained: Whether to impose LightGBM's expected directional constraints.
+
+        Returns:
+            Score and fit-scope metadata for the specified monotonicity setting.
+        """
+        model, _ = trial_resources(
+            pipeline("LGBM", numeric, constrained=constrained, **params)
+        )
+        pred = model.fit(sample, sample.log_trade).predict(test)
+        return {
+            "constrained": constrained,
+            **sample_fields,
+            **score(test.log_trade, pred),
+        }
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        monotonic = list(executor.map(curve, (False, True)))
     pd.DataFrame(monotonic).to_csv(out / "monotonic.csv", index=False)
-    mean = train.tradeflow_baci.mean()
-    ppml = pipeline("PPML", CORE).fit(train, train.tradeflow_baci / mean)
+    mean = sample.tradeflow_baci.mean()
+    ppml = pipeline("PPML", CORE).fit(sample, sample.tradeflow_baci / mean)
     level_pred = ppml.predict(test) * mean
     actual = test.tradeflow_baci
     deviance = 2 * np.mean(actual * np.log(actual / level_pred) - actual + level_pred)
@@ -158,6 +265,7 @@ def alternative_models(
         [
             {
                 "model": "Core PPML",
+                **sample_fields,
                 **score(actual, level_pred),
                 "poisson_deviance_thousand_usd": float(deviance),
             }
@@ -166,7 +274,14 @@ def alternative_models(
 
 
 def main() -> None:
-    """Run primary, diagnostic and robustness evaluations from the prepared data."""
+    """Run primary, diagnostic and robustness evaluations from the prepared data.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     started = perf_counter()
     data = pd.read_parquet(PREPARED)
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -175,8 +290,13 @@ def main() -> None:
     predictions = baselines(train, test) | {
         name: model.predict(test) for name, model in fitted.items()
     }
+    linear, linear_choice = tune("GLM-linear", train, RESULTS / "cv_glm_linear.csv")
+    predictions["Linear GLM"] = linear.predict(test)
     metrics = [
-        {"model": name, **score(test.log_trade, pred)}
+        {
+            "model": name,
+            **score(test.log_trade, pred, actual_levels=test.tradeflow_baci.to_numpy()),
+        }
         for name, pred in predictions.items()
     ]
     pd.DataFrame(metrics).to_csv(RESULTS / "metrics.csv", index=False)
@@ -187,6 +307,8 @@ def main() -> None:
         "train_pairs": int(train.pair_id.nunique()),
         "test_pairs": int(test.pair_id.nunique()),
         "chosen": chosen,
+        "linear_glm_comparison": linear_choice,
+        "split_method": "MD5 seeded pair_id",
         "economies": int(pd.concat([data.iso3_o, data.iso3_d]).nunique()),
     }
     (RESULTS / "design.json").write_text(
@@ -216,6 +338,18 @@ def main() -> None:
     phase = perf_counter()
     alternative_models(train, test, chosen["LGBM"]["parameters"], RESULTS)
     print(f"Alternative models: {perf_counter() - phase:.1f} seconds", flush=True)
+    phase = perf_counter()
+    learning_curve(train, chosen["LGBM"]["parameters"], RESULTS)
+    sample = test.sample(min(2000, len(test)), random_state=SEED).reset_index(drop=True)
+    tree = fitted["LGBM"]
+    transformed = tree.named_steps["remoteness"].transform(sample)
+    validate_dalex_pdp(tree[1:], transformed).to_csv(
+        RESULTS / "dalex_pdp.csv", index=False
+    )
+    print(
+        f"Learning curve and DALEX check: {perf_counter() - phase:.1f} seconds",
+        flush=True,
+    )
     print(
         f"Total training and evaluation: {perf_counter() - started:.1f} seconds",
         flush=True,

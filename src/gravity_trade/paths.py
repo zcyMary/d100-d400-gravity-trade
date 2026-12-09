@@ -9,6 +9,12 @@ def project_root() -> Path:
 
     Installed wheels can point at a checkout through the environment variable.
     The editable install resolves through the package location from any cwd.
+
+    Args:
+        None.
+
+    Returns:
+        Absolute checkout directory containing config.yaml and pixi.toml.
     """
     override = os.getenv("GRAVITY_PROJECT_ROOT")
     locations = (

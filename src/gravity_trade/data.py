@@ -70,6 +70,15 @@ def load_data(
     versioned ZIP. force_download refreshes it after validating the replacement.
     The frame includes EDA_COLUMNS only when include_eda is true. These are
     diagnostic-only observations. A checksum mismatch raises ValueError.
+
+    Args:
+        years: Inclusive first and last extraction years.
+        raw_dir: Directory that holds the pinned CEPII archive.
+        force_download: Redownload and verify the archive before using it.
+        include_eda: Read extra diagnostic-only source columns when true.
+
+    Returns:
+        A DataFrame of selected CEPII columns within the inclusive year interval.
     """
     archive = raw_dir / RELEASE
     if force_download or not archive.exists():

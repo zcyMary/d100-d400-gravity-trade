@@ -1,28 +1,35 @@
-,dtype,missing_share
-log_gdp_o_lag,float64,0.0
-log_gdp_d_lag,float64,0.0
-log_dist,float64,0.0
-contig,float64,0.0
-comlang_off,float64,0.007833661939475873
-comlang_ethno,float64,0.007833661939475873
-comcol,float64,0.007833661939475873
-col45,float64,0.007833661939475873
-col_dep_ever,float64,0.00017518315729629587
-sibling_ever,float64,0.00017518315729629587
-comrelig,float64,0.054305126090556474
-comleg_posttrans,float64,4.958013885744223e-06
-time_gap,float64,0.0
-legal_new_o,str,0.0
-legal_new_d,str,0.0
-fta_wto,float64,0.0
-diplo_disagreement,float64,0.08285171737337646
-rta_type,str,0.0
-gatt_o,float64,0.0
-wto_o,float64,0.0
-eu_o,float64,0.0
-gatt_d,float64,0.0
-wto_d,float64,0.0
-eu_d,float64,0.0
-year,int64,0.0
-log_pop_o_lag,float64,0.0
-log_pop_d_lag,float64,0.0
+,definition,unit,source_fields,construction,dtype,missing_share,stage
+pair_id,Undirected country pair key,ISO3 pair,"iso3_o, iso3_d",Sort the two codes and join them with a pipe.,str,0.0,prepared
+tradeflow_baci,Observed positive bilateral merchandise exports,current thousand USD,tradeflow_baci,Keep positive observed directed exports.,float64,0.0,prepared
+log_trade,Prediction target on the log scale,natural log of current thousand USD,tradeflow_baci,Take the natural logarithm of positive exports.,float64,0.0,prepared
+iso3_o,Exporter ISO3 identifier,ISO3 code,iso3_o,Preserve the source code for grouping and remoteness.,str,0.0,prepared
+iso3_d,Importer ISO3 identifier,ISO3 code,iso3_d,Preserve the source code for grouping and remoteness.,str,0.0,prepared
+log_gdp_o_lag,Exporter gross domestic product in the prior year,natural log of current thousand USD,"gdp_o, country_id_o, year",Match the country ID and exact prior calendar year; log positive GDP.,float64,0.0,prepared
+log_gdp_d_lag,Importer gross domestic product in the prior year,natural log of current thousand USD,"gdp_d, country_id_d, year",Match the country ID and exact prior calendar year; log positive GDP.,float64,0.0,prepared
+log_dist,Bilateral geographic distance,natural log of km,dist,Take the natural logarithm of positive distance.,float64,0.0,prepared
+contig,Countries share a land boundary,indicator,contig,Retain CEPII's zero/one flag.,float64,0.0,prepared
+comlang_off,Countries share an official language,indicator,comlang_off,Retain CEPII's zero/one flag.,float64,0.007833661939475873,prepared
+comlang_ethno,Countries share a language spoken by at least 9% of their populations,indicator,comlang_ethno,Retain CEPII's zero/one flag.,float64,0.007833661939475873,prepared
+comcol,Countries had a common colonizer after 1945,indicator,comcol,Retain CEPII's zero/one flag.,float64,0.007833661939475873,prepared
+col45,Countries had a colonial relationship after 1945,indicator,col45,Retain CEPII's zero/one flag.,float64,0.007833661939475873,prepared
+col_dep_ever,One country was historically a dependency of the other,indicator,col_dep_ever,Retain CEPII's historical flag.,float64,0.00017518315729629587,prepared
+sibling_ever,Countries were historically part of the same political entity,indicator,sibling_ever,Retain CEPII's historical flag.,float64,0.00017518315729629587,prepared
+comrelig,Similarity of the partners' religious composition,index,comrelig,Retain the source index; flag missing values in the pipeline.,float64,0.054305126090556474,prepared
+comleg_posttrans,Countries have the same legal origin after transition,indicator,comleg_posttrans,Retain CEPII's zero/one flag.,float64,4.958013885744223e-06,prepared
+time_gap,Absolute difference between country time offsets,hours,"gmt_offset_2020_o, gmt_offset_2020_d",Subtract the two offsets and take the absolute value.,float64,0.0,prepared
+legal_new_o,Exporter legal origin after transition,category code,legal_new_o,Retain source code; encode a missing origin as unknown.,str,0.0,prepared
+legal_new_d,Importer legal origin after transition,category code,legal_new_d,Retain source code; encode a missing origin as unknown.,str,0.0,prepared
+fta_wto,Trade agreement recorded by the WTO,indicator,fta_wto,Retain CEPII's zero/one flag.,float64,0.0,prepared
+diplo_disagreement,Political distance based on UN voting,index,diplo_disagreement,Retain the source index; flag missing values in the pipeline.,float64,0.08285171737337646,prepared
+rta_type,Regional trade agreement type,category code,rta_type,"Preserve type codes, using a separate category for unrecorded type.",str,0.0,prepared
+gatt_o,Exporter membership in GATT,indicator,gatt_o,Retain CEPII's membership flag.,float64,0.0,prepared
+wto_o,Exporter membership in WTO,indicator,wto_o,Retain CEPII's membership flag.,float64,0.0,prepared
+eu_o,Exporter membership in the EU,indicator,eu_o,Retain CEPII's membership flag.,float64,0.0,prepared
+gatt_d,Importer membership in GATT,indicator,gatt_d,Retain CEPII's membership flag.,float64,0.0,prepared
+wto_d,Importer membership in WTO,indicator,wto_d,Retain CEPII's membership flag.,float64,0.0,prepared
+eu_d,Importer membership in the EU,indicator,eu_d,Retain CEPII's membership flag.,float64,0.0,prepared
+year,Trade reference year,calendar year,year,Use source year; one-hot encoded in the spline GLM.,int64,0.0,prepared
+log_pop_o_lag,Exporter population in the prior year,natural log of thousands of people,"pop_o, country_id_o, year",Match the country ID and exact prior calendar year; log positive population.,float64,0.0,prepared
+log_pop_d_lag,Importer population in the prior year,natural log of thousands of people,"pop_d, country_id_d, year",Match the country ID and exact prior calendar year; log positive population.,float64,0.0,prepared
+remoteness_o,Exporter economic remoteness from trading partners,GDP-weighted natural log of km,"iso3_o, dist, gdp_d, year",Fit a partner lagged-GDP-weighted mean of log distances on training links; use the training median for unseen codes.,float64,,training fold
+remoteness_d,Importer economic remoteness from trading partners,GDP-weighted natural log of km,"iso3_d, dist, gdp_o, year",Fit a partner lagged-GDP-weighted mean of log distances on training links; use the training median for unseen codes.,float64,,training fold

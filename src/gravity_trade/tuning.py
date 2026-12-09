@@ -4,17 +4,15 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import optuna
 import pandas as pd
-from joblib import Parallel, cpu_count, delayed, parallel_config
+from joblib import cpu_count
 from lightgbm import early_stopping
-from scipy.stats import loguniform, randint
 from sklearn.base import clone
-from sklearn.experimental import enable_halving_search_cv  # noqa: F401
 from sklearn.model_selection import (
     GridSearchCV,
     GroupKFold,
     GroupShuffleSplit,
-    HalvingRandomSearchCV,
 )
 from sklearn.pipeline import Pipeline
 
@@ -23,28 +21,34 @@ from gravity_trade.models import pipeline
 from gravity_trade.preprocessing import FEATURES
 
 
-def estimator_grid() -> dict[str, list[float]]:
-    """Address Gaussian grid values through their pipeline step."""
-    return {f"estimator__{key}": values for key, values in CONFIG["glm"].items()}
+def estimator_grid(name: str = "GLM") -> dict[str, Any]:
+    """Return Gaussian penalty settings and spline knots for the nonlinear GLM.
 
+    Args:
+        name: Model name or source feature key, as applicable.
 
-def tree_distributions() -> dict[str, Any]:
-    """Return the four distributions shared by all halving rounds."""
-    settings = CONFIG["lgbm"]
-    return {
-        "estimator__learning_rate": loguniform(*settings["learning_rate"]),
-        "estimator__num_leaves": randint(
-            settings["num_leaves"][0], settings["num_leaves"][1] + 1
-        ),
-        "estimator__min_child_weight": loguniform(*settings["min_child_weight"]),
-        "estimator__min_child_samples": randint(
-            settings["min_child_samples"][0], settings["min_child_samples"][1] + 1
-        ),
+    Returns:
+        Grid-search dimension names and candidate values.
+    """
+    grid = {
+        f"estimator__{key}": values
+        for key, values in CONFIG["glm"].items()
+        if key != "n_knots"
     }
+    if name == "GLM":
+        grid["features__spline__basis__n_knots"] = CONFIG["glm"]["n_knots"]
+    return grid
 
 
 def tuning_sample(train: pd.DataFrame) -> pd.DataFrame:
-    """Select complete training pairs with the experiment seed."""
+    """Select complete training pairs with the experiment seed.
+
+    Args:
+        train: Prepared observations assigned to training.
+
+    Returns:
+        Complete records for the sampled training pairs.
+    """
     fraction = CONFIG["tuning_fraction"]
     if fraction == 1:
         return train
@@ -56,18 +60,27 @@ def tuning_sample(train: pd.DataFrame) -> pd.DataFrame:
 def tune(
     name: str, train: pd.DataFrame, csv_path: Path
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Select settings on sampled training pairs and refit on all training rows."""
+    """Select settings on sampled training pairs and refit on all training rows.
+
+    Args:
+        name: Model name or source feature key, as applicable.
+        train: Prepared observations assigned to training.
+        csv_path: Destination for the complete tuning trial table.
+
+    Returns:
+        Best pipeline refitted on full training data and its search metadata.
+    """
     sample = tuning_sample(train)
     print(
         f"Tuning {name}: {len(sample):,} rows / {sample.pair_id.nunique():,} pairs",
         flush=True,
     )
     cv = GroupKFold(CONFIG["folds"], shuffle=True, random_state=SEED)
-    if name == "GLM":
+    if name in {"GLM", "GLM-linear"}:
         base = pipeline(name, FEATURES)
         search = GridSearchCV(
             base,
-            estimator_grid(),
+            estimator_grid(name),
             cv=cv,
             scoring="neg_mean_squared_error",
             error_score="raise",
@@ -76,7 +89,9 @@ def tune(
         search.fit(sample, sample.log_trade, groups=sample.pair_id)
         pd.DataFrame(search.cv_results_).to_csv(csv_path, index=False)
         params = {
-            key.removeprefix("estimator__"): value
+            key.removeprefix("estimator__").removeprefix(
+                "features__spline__basis__"
+            ): value
             for key, value in search.best_params_.items()
         }
         fitted = base.set_params(**search.best_params_).fit(train, train.log_trade)
@@ -97,7 +112,16 @@ TreeFold = tuple[Any, pd.Series, Any, pd.Series, Any, pd.Series]
 def prepare_tree_folds(
     train: pd.DataFrame, base: Pipeline, cv: GroupKFold
 ) -> list[TreeFold]:
-    """Cache fold-local matrices for fitting, early stopping, and outer scoring."""
+    """Cache fold-local matrices for fitting, early stopping, and outer scoring.
+
+    Args:
+        train: Prepared observations assigned to training.
+        base: An unfitted pipeline whose preprocessors and estimator can be cloned.
+        cv: Group-aware splitter for the tuning sample.
+
+    Returns:
+        Transformed inner-fit, early-stop, and outer-score data for each fold.
+    """
     settings = CONFIG["lgbm"]
     prepared_folds: list[TreeFold] = []
     for fit_ids, val_ids in cv.split(train, groups=train.pair_id):
@@ -123,106 +147,133 @@ def prepare_tree_folds(
 
 
 def trial_resources(base: Pipeline) -> tuple[Pipeline, int]:
-    """Allocate the configured total CPU budget among independent fits."""
+    """Allocate the configured total CPU budget among independent fits.
+
+    Args:
+        base: An unfitted pipeline whose preprocessors and estimator can be cloned.
+
+    Returns:
+        Worker pipeline with its thread allocation and number of workers.
+    """
     settings = CONFIG["lgbm"]
     budget = cpu_count() if settings["threads"] == -1 else settings["threads"]
     workers = max(1, min(settings["parallel_trials"], budget // 2))
     return clone(base).set_params(estimator__n_jobs=max(1, budget // workers)), workers
 
 
-def tree_trial(
-    base: Pipeline, folds: list[TreeFold], params: dict[str, Any], limit: int
-) -> tuple[list[float], list[int]]:
-    """Fit the candidate at each fold's inner holdout and score its outer fold."""
-    errors: list[float] = []
-    iterations: list[int] = []
-    for x_fit, y_fit, x_stop, y_stop, x_val, y_val in folds:
-        estimator = clone(base[-1]).set_params(n_estimators=limit, **params)
-        estimator.fit(
-            x_fit,
-            y_fit,
-            eval_X=x_stop,
-            eval_y=y_stop,
-            eval_metric="l2",
-            callbacks=[
-                early_stopping(
-                    CONFIG["lgbm"]["stopping_rounds"],
-                    min_delta=CONFIG["lgbm"]["stopping_min_delta"],
-                    verbose=False,
-                )
-            ],
-        )
-        iterations.append(estimator.best_iteration_)
-        errors.append(
-            float(np.mean((estimator.predict(x_val) - y_val.to_numpy()) ** 2))
-        )
-    return errors, iterations
-
-
 def tune_trees(
     train: pd.DataFrame, csv_path: Path, cv: GroupKFold, refit_data: pd.DataFrame
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Choose LightGBM settings by standard grouped successive halving.
+    """Select settings with Optuna, then refit at the median stopping round.
 
-    Halving allocates more trees to surviving candidates while keeping each
-    grouped fold's rows fixed. Only the selected settings are calibrated with
-    fold-local early stopping; their median best iteration sets the full refit.
+    Every completed trial scores all outer pair-grouped folds. The first
+    fold's independent stopping-set loss supplies Optuna's pruning signal.
+
+    Args:
+        train: Prepared observations assigned to training.
+        csv_path: Destination for the complete tuning trial table.
+        cv: Group-aware splitter for the tuning sample.
+        refit_data: Complete primary training frame for the selected estimator refit.
+
+    Returns:
+        Refitted LightGBM pipeline and the winning Optuna trial metadata.
     """
     settings = CONFIG["lgbm"]
     base = pipeline("LGBM", FEATURES)
     worker_base, workers = trial_resources(base)
-    search = HalvingRandomSearchCV(
-        worker_base,
-        tree_distributions(),
-        n_candidates=settings["trials"],
-        factor=settings["halving_factor"],
-        resource="estimator__n_estimators",
-        min_resources=settings["search_initial_estimators"],
-        max_resources=settings["max_estimators"],
-        random_state=SEED,
-        cv=cv,
-        scoring="neg_mean_squared_error",
-        error_score="raise",
-        refit=False,
-        return_train_score=False,
-        n_jobs=workers,
-        verbose=1,
-    )
-    with parallel_config(backend="threading"):
-        search.fit(train, train.log_trade, groups=train.pair_id)
-    pd.DataFrame(search.cv_results_).to_csv(csv_path, index=False)
-    params = {
-        key.removeprefix("estimator__"): value.item()
-        if isinstance(value, np.generic)
-        else value
-        for key, value in search.best_params_.items()
-        if key != "estimator__n_estimators"
-    }
     folds = prepare_tree_folds(train, base, cv)
-    limit = settings["max_estimators"]
-    checks = Parallel(n_jobs=workers, prefer="threads")(
-        delayed(tree_trial)(worker_base, [fold], params, limit) for fold in folds
+    sampler = optuna.samplers.TPESampler(seed=SEED)
+    pruner = optuna.pruners.MedianPruner(
+        n_startup_trials=settings["pruning_startup_trials"],
+        n_warmup_steps=settings["pruning_warmup_rounds"],
+        interval_steps=settings["pruning_interval"],
     )
-    errors, iterations = zip(
-        *(
-            (fold_errors[0], fold_iterations[0])
-            for fold_errors, fold_iterations in checks
-        ),
-        strict=True,
-    )
-    best = {**params, "n_estimators": int(np.median(iterations))}
-    print(f"Selected candidate early-stopping iterations: {iterations}", flush=True)
+    study = optuna.create_study(direction="minimize", sampler=sampler, pruner=pruner)
+
+    def objective(trial: optuna.Trial) -> float:
+        """Execute the objective step.
+
+        Args:
+            trial: Optuna trial receiving parameters, intermediate losses, and
+                metadata.
+
+        Returns:
+            Mean log-trade MSE across all outer folds for an unpruned trial.
+        """
+        params = {
+            "learning_rate": trial.suggest_float(
+                "learning_rate", *settings["learning_rate"], log=True
+            ),
+            "num_leaves": trial.suggest_int("num_leaves", *settings["num_leaves"]),
+            "min_child_weight": trial.suggest_float(
+                "min_child_weight", *settings["min_child_weight"], log=True
+            ),
+            "min_child_samples": trial.suggest_int(
+                "min_child_samples", *settings["min_child_samples"]
+            ),
+        }
+        errors, iterations = [], []
+
+        def prune(env: Any) -> None:
+            """Execute the prune step.
+
+            Args:
+                env: LightGBM callback state containing the current evaluation metrics.
+
+            Returns:
+                None.
+            """
+            if env.iteration % settings["pruning_interval"]:
+                return
+            trial.report(float(env.evaluation_result_list[0][2]), env.iteration)
+            if trial.should_prune():
+                raise optuna.TrialPruned(f"Pruned at tree {env.iteration + 1}")
+
+        for fold, (x_fit, y_fit, x_stop, y_stop, x_val, y_val) in enumerate(folds):
+            model = clone(worker_base[-1]).set_params(
+                n_estimators=settings["max_estimators"], **params
+            )
+            callbacks: list[Any] = [
+                early_stopping(
+                    settings["stopping_rounds"],
+                    min_delta=settings["stopping_min_delta"],
+                    verbose=False,
+                )
+            ]
+            if fold == 0:
+                callbacks.append(prune)
+            model.fit(
+                x_fit,
+                y_fit,
+                eval_X=x_stop,
+                eval_y=y_stop,
+                eval_metric="l2",
+                callbacks=callbacks,
+            )
+            iterations.append(int(model.best_iteration_))
+            errors.append(
+                float(np.mean((model.predict(x_val) - y_val.to_numpy()) ** 2))
+            )
+        trial.set_user_attr("fold_mse", errors)
+        trial.set_user_attr("fold_iterations", iterations)
+        return float(np.mean(errors))
+
+    study.optimize(objective, n_trials=settings["trials"], n_jobs=workers)
+    study.trials_dataframe().to_csv(csv_path, index=False)
+    winner = study.best_trial
+    iterations = winner.user_attrs["fold_iterations"]
+    best = {**winner.params, "n_estimators": int(np.median(iterations))}
     model = base.set_params(
         **{f"estimator__{key}": value for key, value in best.items()}
     )
     return model.fit(refit_data, refit_data.log_trade), {
         "parameters": best,
-        "cv_mse": float(np.mean(errors)),
-        "search_cv_mse": float(-search.best_score_),
-        "search_tree_budget": int(search.best_params_["estimator__n_estimators"]),
-        "early_stopping_fold_iterations": list(iterations),
-        "iteration_cap": limit,
-        "median_in_stopping_window": bool(
-            np.median(iterations) > limit - settings["stopping_rounds"]
+        "cv_mse": winner.value,
+        "optuna_trial": winner.number,
+        "early_stopping_fold_iterations": iterations,
+        "iteration_cap": settings["max_estimators"],
+        "completed_trials": sum(
+            trial.state == optuna.trial.TrialState.COMPLETE for trial in study.trials
         ),
+        "attempted_trials": len(study.trials),
     }

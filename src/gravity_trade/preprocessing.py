@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from gravity_trade.data import GEOGRAPHY, MACRO, POLICY, SIDES, load_data
+from gravity_trade.feature_metadata import FEATURE_METADATA
 from gravity_trade.paths import PREPARED, RESULTS
 
 CORE = ["log_gdp_o_lag", "log_gdp_d_lag", "log_dist"]
@@ -21,6 +22,12 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     The input includes 1995 for exact calendar lags. The returned audit counts
     rows after each filter. Country IDs remain available for fold-local
     remoteness estimation and never enter the estimator directly.
+
+    Args:
+        raw: Raw CEPII country-pair-year records.
+
+    Returns:
+        Prepared model rows and sequential sample counts.
     """
     counts = {"years_1995_2020": len(raw)}
     data = raw.loc[
@@ -93,7 +100,14 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
 
 
 def validate_features(features: list[str]) -> None:
-    """Raise when model inputs fall outside the prediction feature allowlist."""
+    """Raise when model inputs fall outside the prediction feature allowlist.
+
+    Args:
+        features: Names of the predictors to include, in order.
+
+    Returns:
+        None.
+    """
     leaked = {
         name
         for name in features
@@ -106,19 +120,68 @@ def validate_features(features: list[str]) -> None:
 
 
 def feature_dictionary(data: pd.DataFrame) -> pd.DataFrame:
-    """Describe each model input and record the share missing after cleaning."""
-    features = data[[name for name in FEATURES if name in data]]
-    return pd.DataFrame(
-        {
-            "dtype": features.dtypes.astype(str),
-            "missing_share": features.isna().mean(),
-        }
+    """Describe prepared variables and train-fitted inputs in the model manifest.
+
+    Args:
+        data: Input observations in the format described above.
+
+    Returns:
+        One metadata row per prepared variable or fold-derived feature.
+    """
+    names = [*data.columns, *(name for name in MULTILATERAL if name not in data)]
+    metadata = pd.DataFrame.from_dict(
+        {name: FEATURE_METADATA[name] for name in names},
+        orient="index",
+        columns=["definition", "unit", "source_fields", "construction"],
     )
+    metadata["dtype"] = data.dtypes.astype(str).reindex(names, fill_value="float64")
+    metadata["missing_share"] = data.isna().mean().reindex(names)
+    metadata["stage"] = [
+        "training fold" if name in MULTILATERAL else "prepared" for name in names
+    ]
+    return metadata
+
+
+def validate_prepared(data: pd.DataFrame) -> None:
+    """Validate positivity, years and canonical cross-border keys before saving.
+
+    Args:
+        data: Input observations in the format described above.
+
+    Returns:
+        None.
+    """
+    if data.empty or not np.isfinite(data[["log_trade", "tradeflow_baci"]]).all().all():
+        raise ValueError("Prepared data must have finite trade targets.")
+    if not data.tradeflow_baci.gt(0).all() or not data.year.between(1996, 2020).all():
+        raise ValueError("Invalid prepared trade amount or year.")
+    if (
+        data[["iso3_o", "iso3_d", "pair_id"]].isna().any().any()
+        or data.iso3_o.eq(data.iso3_d).any()
+    ):
+        raise ValueError("Prepared observations must have cross-border identifiers.")
+    origins, destinations = data.iso3_o, data.iso3_d
+    forward = origins.lt(destinations)
+    keys = (
+        origins.where(forward, destinations)
+        + "|"
+        + destinations.where(forward, origins)
+    )
+    if not data.pair_id.eq(keys).all():
+        raise ValueError("Prepared pair_id does not match the two endpoint codes.")
 
 
 def main() -> None:
-    """Write the Parquet, cleaning audit and feature manifest."""
+    """Write the Parquet, cleaning audit and feature manifest.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     data, audit = clean(load_data())
+    validate_prepared(data)
     RESULTS.mkdir(parents=True, exist_ok=True)
     data.to_parquet(PREPARED, index=False)
     audit.rename("rows").to_csv(RESULTS / "cleaning.csv")

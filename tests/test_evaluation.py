@@ -40,3 +40,41 @@ def test_ale_centers_on_occupied_bins() -> None:
     assert output.effect.is_monotonic_increasing
     sample["remoteness_o"] = 1
     assert accumulated_local_effects(sample, {"linear": model}, "remoteness_o").empty
+
+
+def test_normalized_gini_oracle_random_and_reversed() -> None:
+    """Check the oracle, all-tied random expectation, and reversed ranking."""
+    from gravity_trade.evaluation import normalized_gini
+
+    amounts = np.array([1.0, 2.0, 10.0, 20.0])
+    assert normalized_gini(amounts, amounts) == pytest.approx(1)
+    assert normalized_gini(amounts, np.ones(len(amounts))) == pytest.approx(0)
+    assert normalized_gini(amounts, -amounts) == pytest.approx(-1)
+
+
+def test_dalex_matches_handwritten_lightgbm_pdp() -> None:
+    """Verify the same predictions, rows, and grid using both PDP implementations."""
+    import pandas as pd
+    from lightgbm import LGBMRegressor
+    from sklearn.pipeline import Pipeline
+
+    from gravity_trade.model_checks import validate_dalex_pdp
+
+    values = pd.DataFrame({"log_dist": np.linspace(1, 7, 100)})
+    response = np.cos(values.log_dist)
+    model = Pipeline(
+        [("trees", LGBMRegressor(n_estimators=12, verbosity=-1, n_jobs=1))]
+    )
+    model.fit(values, response)
+    checked = validate_dalex_pdp(model, values.assign(log_trade=response))
+    assert len(checked) == 16
+    assert checked.absolute_difference.max() < 1e-9
+
+
+def test_stopping_point_detects_late_improvement() -> None:
+    """Check that the traced path can improve after a larger delta's stop."""
+    from gravity_trade.model_checks import stopping_point
+
+    losses = np.array([1.0, 0.999, 0.998, 0.997, 0.996, 0.995])
+    assert stopping_point(losses, 2, 0.002) == (1, 3)
+    assert stopping_point(losses, 2, 0) == (6, 6)

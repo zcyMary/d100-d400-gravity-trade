@@ -1,15 +1,18 @@
 {
   "platform": "Apple M5 Pro, macOS arm64, 15 cores",
-  "search": "HalvingRandomSearchCV with estimator tree count as the resource",
-  "seconds": [
-    {
-      "GLM tuning and full refit": 24.2,
-      "LGBM tuning and full refit": 297.1,
-      "Holdout diagnostics": 6.0,
-      "Feature ladder": 65.7,
-      "Future and random-row refits": 38.1,
-      "Alternative models": 35.9,
-      "Total training and evaluation": 468.2
-    }
-  ]
+  "search": "Optuna TPE with grouped cross-validation and median pruning",
+  "environment": {
+    "OMP_NUM_THREADS": 4,
+    "OPENBLAS_NUM_THREADS": 1
+  },
+  "core_seconds": {
+    "GLM tuning and full refit": 76.3,
+    "LGBM tuning and full refit": 191.2,
+    "Holdout diagnostics": 12.7,
+    "Feature ladder": 25.5,
+    "Future and random-row refits": 78.4,
+    "Alternative models": 16.2,
+    "Total training and evaluation": 425.0
+  },
+  "separately_timed_learning_curve_seconds": 17.6
 }

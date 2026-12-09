@@ -12,6 +12,10 @@ pyarrow = "*"
 scikit-learn = ">=1.7"
 lightgbm = "*"
 glum = "*"
+optuna = "*"
+pydantic = "*"
+dalex = "*"
+setuptools = "<81"
 pyyaml = "*"
 mypy = "*"
 nbstripout = "*"
@@ -27,3 +31,15 @@ prepare = "gravity-prepare"
 train = "gravity-train"
 test = "pytest -q"
 notebook = "jupyter lab"
+
+[feature.tracking.pypi-dependencies]
+mlflow-skinny = ">=3.5,<4"
+sqlalchemy = ">=2"
+alembic = "*"
+
+[feature.tracking.tasks]
+train-tracked = "gravity-train && python -m gravity_trade.tracking"
+track = "python -m gravity_trade.tracking"
+
+[environments]
+tracking = {features = ["tracking"]}

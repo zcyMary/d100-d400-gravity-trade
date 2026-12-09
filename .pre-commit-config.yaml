@@ -36,3 +36,13 @@ repos:
         name: Reject files larger than 5 MB
         entry: check-added-large-files --maxkb=5120 --enforce-all
         language: system
+      - id: check-yaml
+        name: Validate YAML
+        entry: check-yaml
+        language: system
+        types: [yaml]
+      - id: check-toml
+        name: Validate TOML
+        entry: check-toml
+        language: system
+        types: [toml]

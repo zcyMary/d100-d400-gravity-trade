@@ -16,6 +16,13 @@ class RemotenessTransformer(TransformerMixin, BaseEstimator):
 
         Each partner-year contributes once per distinct link across directions.
         The response y is unused. Returns the fitted transformer.
+
+        Args:
+            X: Input predictor frame, with its original index and column names.
+            y: Observed response, in the same row order as the predictors.
+
+        Returns:
+            The fitted remoteness transformer.
         """
         links = (
             pd.concat(
@@ -49,6 +56,12 @@ class RemotenessTransformer(TransformerMixin, BaseEstimator):
 
         The fitted country median is used for IDs absent from training.
         The order and index of X are preserved.
+
+        Args:
+            X: Input predictor frame, with its original index and column names.
+
+        Returns:
+            Original rows with exporter and importer remoteness appended.
         """
         check_is_fitted(self, ["mapping_", "fallback_"])
         return X.assign(

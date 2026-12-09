@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "gravity-trade"
 version = "1.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy", "scipy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "glum", "pyyaml", "matplotlib", "joblib"]
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "glum", "optuna", "pydantic", "dalex", "pyyaml", "matplotlib", "joblib"]
 
 [project.scripts]
 gravity-prepare = "gravity_trade.preprocessing:main"
@@ -15,4 +15,5 @@ gravity-train = "gravity_trade.model_training:main"
 [tool.mypy]
 ignore_missing_imports = true
 check_untyped_defs = true
+disallow_untyped_defs = true
 warn_unused_ignores = true

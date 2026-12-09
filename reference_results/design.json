@@ -1,42 +1,54 @@
 {
   "seed": 42,
-  "train_rows": 483573,
-  "test_rows": 121508,
-  "train_pairs": 15844,
-  "test_pairs": 3962,
+  "train_rows": 485285,
+  "test_rows": 119796,
+  "train_pairs": 15889,
+  "test_pairs": 3917,
   "chosen": {
     "GLM": {
       "parameters": {
-        "alpha": 1e-05,
-        "l1_ratio": 0.7
+        "alpha": 3e-05,
+        "l1_ratio": 0.1,
+        "n_knots": 5
       },
-      "cv_mse": 6.035153351081811,
-      "tuning_rows": 192956,
-      "tuning_pairs": 6337,
-      "refit_rows": 483573
+      "cv_mse": 5.8022165868427145,
+      "tuning_rows": 194263,
+      "tuning_pairs": 6355,
+      "refit_rows": 485285
     },
     "LGBM": {
       "parameters": {
-        "learning_rate": 0.05336768697198628,
-        "min_child_samples": 137,
-        "min_child_weight": 5.657627689753605,
-        "num_leaves": 161,
-        "n_estimators": 338
+        "learning_rate": 0.025501506369364275,
+        "num_leaves": 75,
+        "min_child_weight": 0.2205063941406311,
+        "min_child_samples": 164,
+        "n_estimators": 1409
       },
-      "cv_mse": 4.402457242835907,
-      "search_cv_mse": 4.319562680847167,
-      "search_tree_budget": 900,
+      "cv_mse": 4.365030570484271,
+      "optuna_trial": 4,
       "early_stopping_fold_iterations": [
-        338,
-        312,
-        496
+        1409,
+        958,
+        1422
       ],
       "iteration_cap": 1500,
-      "median_in_stopping_window": false,
-      "tuning_rows": 192956,
-      "tuning_pairs": 6337,
-      "refit_rows": 483573
+      "completed_trials": 10,
+      "attempted_trials": 20,
+      "tuning_rows": 194263,
+      "tuning_pairs": 6355,
+      "refit_rows": 485285
     }
   },
+  "linear_glm_comparison": {
+    "parameters": {
+      "alpha": 0.001,
+      "l1_ratio": 0.1
+    },
+    "cv_mse": 6.066843050601129,
+    "tuning_rows": 194263,
+    "tuning_pairs": 6355,
+    "refit_rows": 485285
+  },
+  "split_method": "MD5 seeded pair_id",
   "economies": 207
 }

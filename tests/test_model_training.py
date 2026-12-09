@@ -37,6 +37,12 @@ def test_group_split() -> None:
     train, test = split_pairs(rows)
     assert set(train.pair_id).isdisjoint(test.pair_id)
     assert len(test) + len(train) == len(rows)
+    extended = pd.concat(
+        [rows.sample(frac=1, random_state=43), pd.DataFrame({"pair_id": [810]})]
+    )
+    later_train, later_test = split_pairs(extended)
+    assert set(train.pair_id) == set(later_train.pair_id) & set(rows.pair_id)
+    assert set(test.pair_id) == set(later_test.pair_id) & set(rows.pair_id)
 
 
 @pytest.mark.parametrize("feature", ["tradeflow_baci", "iso3_o", "tradeflow_imf_o"])
@@ -74,18 +80,17 @@ def test_tree_search_uses_grouped_early_stopping(
     data["pair_id"] = np.repeat(np.arange(n // 5), 5)
     data["log_trade"] = data.log_gdp_o_lag - data.log_dist
     monkeypatch.setitem(CONFIG["lgbm"], "trials", 3)
-    monkeypatch.setitem(CONFIG["lgbm"], "halving_factor", 2)
     monkeypatch.setitem(CONFIG, "tuning_fraction", 1)
     monkeypatch.setitem(CONFIG["lgbm"], "max_estimators", 10)
-    monkeypatch.setitem(CONFIG["lgbm"], "search_initial_estimators", 5)
     monkeypatch.setitem(CONFIG["lgbm"], "stopping_rounds", 2)
     monkeypatch.setitem(CONFIG["lgbm"], "threads", 1)
     out = tmp_path / "cv.csv"
     model, result = tune("LGBM", data, out)
     details = pd.read_csv(out)
     assert 1 <= result["parameters"]["n_estimators"] <= 10
-    assert details.groupby("n_resources").size().to_dict() == {5: 3, 10: 2}
-    assert result["search_tree_budget"] == 10
+    assert len(details) == 3
+    assert details.state.eq("COMPLETE").all()
+    assert result["attempted_trials"] == 3
     assert max(result["early_stopping_fold_iterations"]) <= 10
     assert model.predict(data).shape == (n,)
 

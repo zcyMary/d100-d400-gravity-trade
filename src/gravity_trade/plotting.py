@@ -6,6 +6,7 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm
 
 from gravity_trade.preprocessing import CORE
@@ -42,12 +43,27 @@ LABELS = {
 
 
 def label(feature: str) -> str:
-    """Return a reader-facing feature label."""
+    """Return a reader-facing feature label.
+
+    Args:
+        feature: Name of the single predictor being diagnosed.
+
+    Returns:
+        Human-readable axis label.
+    """
     return LABELS.get(feature, feature.replace("_", " ").capitalize())
 
 
 def eda(data: pd.DataFrame, out: Path) -> None:
-    """Plot target distributions and binned gravity relationships."""
+    """Plot target distributions and binned gravity relationships.
+
+    Args:
+        data: Input observations in the format described above.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     fig, axes = plt.subplots(2, 2, figsize=(9, 6), layout="constrained")
     levels = data.tradeflow_baci / 1000
     edges = np.geomspace(levels.min(), levels.max(), 51)
@@ -88,7 +104,15 @@ def eda(data: pd.DataFrame, out: Path) -> None:
 
 
 def data_quality(data: pd.DataFrame, out: Path) -> None:
-    """Plot remaining predictor missingness and the small-value trade tail."""
+    """Plot remaining predictor missingness and the small-value trade tail.
+
+    Args:
+        data: Input observations in the format described above.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     missing = data.drop(columns=["tradeflow_baci", "log_trade"]).isna().mean() * 100
     missing = missing.loc[missing.ge(0.05)].nlargest(12).sort_values()
     tiny = 100 * data.tradeflow_baci.lt(1).mean()
@@ -127,7 +151,16 @@ def data_quality(data: pd.DataFrame, out: Path) -> None:
 def plot_predictions(
     actual: pd.Series, predictions: dict[str, np.ndarray], out: Path
 ) -> None:
-    """Plot observed against predicted log exports using a shared count scale."""
+    """Plot observed against predicted log exports using a shared count scale.
+
+    Args:
+        actual: Observed values in row order.
+        predictions: Predicted values indexed by estimator name.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     lo = min(float(actual.min()), *(float(pred.min()) for pred in predictions.values()))
     hi = max(float(actual.max()), *(float(pred.max()) for pred in predictions.values()))
     fig, axes = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
@@ -160,11 +193,29 @@ def plot_predictions(
     plt.close(fig)
 
 
-def plot_pdp(grid: pd.DataFrame, out: Path) -> None:
-    """Plot partial dependence on labeled predictors."""
+def plot_pdp(grid: pd.DataFrame, out: Path, ice: pd.DataFrame | None = None) -> None:
+    """Plot partial dependence on labeled predictors.
+
+    Args:
+        grid: Partial-dependence estimates on feature grids.
+        out: Destination directory for generated tables or figures.
+        ice: Optional individual response traces on those same grids.
+
+    Returns:
+        None.
+    """
     fig, axes = plt.subplots(2, 3, figsize=(10, 6.1), layout="constrained")
 
     for ax, (feature, rows) in zip(axes.flat, grid.groupby("feature", sort=False)):
+        if ice is not None:
+            for _, curve in ice.loc[ice.feature.eq(feature)].groupby("observation"):
+                ax.plot(
+                    curve.value,
+                    curve.prediction,
+                    linewidth=0.8,
+                    alpha=0.22,
+                    color=COLORS[1],
+                )
         for color, (name, group) in zip(
             COLORS, rows.groupby("model", sort=False), strict=True
         ):
@@ -195,7 +246,14 @@ def plot_pdp(grid: pd.DataFrame, out: Path) -> None:
 
 
 def response_checks(out: Path) -> None:
-    """Draw calibration and local distance effects from saved diagnostic tables."""
+    """Draw calibration and local distance effects from saved diagnostic tables.
+
+    Args:
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     calibration = pd.read_csv(out / "calibration.csv")
     ale = pd.read_csv(out / "ale_distance.csv")
     fig, (calibration_ax, distance_ax) = plt.subplots(
@@ -209,12 +267,20 @@ def response_checks(out: Path) -> None:
     for color, model in zip(COLORS, ("GLM", "LGBM"), strict=True):
         bins = calibration.loc[calibration.model.eq(model)]
         effects = ale.loc[ale.model.eq(model)]
-        calibration_ax.plot(
-            bins.prediction, bins.actual, marker=".", color=color, label=model
+        calibration_ax.plot(bins.prediction, bins.actual, marker=".", color=color)
+        label_point = bins.iloc[
+            round((len(bins) - 1) * (0.73 if model == "GLM" else 0.84))
+        ]
+        calibration_ax.annotate(
+            model,
+            (label_point.prediction, label_point.actual),
+            textcoords="offset points",
+            xytext=(-4, 8 if model == "GLM" else -11),
+            fontsize=8,
+            color=color,
+            ha="right",
         )
-        distance_ax.plot(
-            effects.log_dist, effects.effect, marker=".", color=color, label=model
-        )
+        distance_ax.plot(effects.log_dist, effects.effect, marker=".", color=color)
     calibration_ax.set(
         xlabel="Mean predicted log exports",
         ylabel="Mean observed log exports",
@@ -242,7 +308,16 @@ def response_checks(out: Path) -> None:
 
 
 def missingness_heatmap(coverage: pd.DataFrame, out: Path) -> None:
-    """Show raw missingness by year, with start-up reporting gaps visible."""
+    """Show raw missingness by year, with start-up reporting gaps visible.
+
+    Args:
+        coverage: Matrix of missing percentages with variables in rows and years in
+            columns.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     fig, ax = plt.subplots(figsize=(10, 4.8), layout="constrained")
     color = ax.imshow(coverage, aspect="auto", vmin=0, vmax=100, cmap="cividis")
     ax.set_xticks(range(0, len(coverage.columns), 3), coverage.columns[::3])
@@ -264,7 +339,15 @@ def missingness_heatmap(coverage: pd.DataFrame, out: Path) -> None:
 
 
 def cleaning_waterfall(audit: pd.Series, out: Path) -> None:
-    """Plot count losses at each filter and the remaining model sample."""
+    """Plot count losses at each filter and the remaining model sample.
+
+    Args:
+        audit: Sequential sample counts recorded at cleaning stages.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     labels = [
         "Input years",
         "Existing cross-border",
@@ -302,10 +385,31 @@ def cleaning_waterfall(audit: pd.Series, out: Path) -> None:
 
 
 def trade_scatter(pairs: pd.DataFrame, mirrors: pd.DataFrame, out: Path) -> None:
-    """Plot reciprocal observations and two same-direction mirror reports."""
+    """Plot reciprocal observations and two same-direction mirror reports.
+
+    Args:
+        pairs: Pair-years with both positive trade directions observed.
+        mirrors: Positive BACI and importer/exporter Comtrade amounts in logs.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     from gravity_trade.config import SEED
 
-    def panel(ax, x: pd.Series, y: pd.Series, xlabel: str, ylabel: str) -> None:
+    def panel(ax: Axes, x: pd.Series, y: pd.Series, xlabel: str, ylabel: str) -> None:
+        """Execute the panel step.
+
+        Args:
+            ax: Matplotlib axis receiving the chart.
+            x: Values on the horizontal axis.
+            y: Observed response, in the same row order as the predictors.
+            xlabel: Horizontal-axis label.
+            ylabel: Vertical-axis label.
+
+        Returns:
+            None.
+        """
         observations = pd.concat([x, y], axis=1).dropna()
         shown = observations.sample(min(12000, len(observations)), random_state=SEED)
         lo, hi = observations.min().min(), observations.max().max()
@@ -367,7 +471,16 @@ def trade_scatter(pairs: pd.DataFrame, mirrors: pd.DataFrame, out: Path) -> None
 
 
 def category_plot(binary: pd.DataFrame, rta: pd.DataFrame, out: Path) -> None:
-    """Plot descriptive mean log-trade contrasts for binaries and RTA categories."""
+    """Plot descriptive mean log-trade contrasts for binaries and RTA categories.
+
+    Args:
+        binary: Binary contrasts and subgroup counts.
+        rta: Agreement-type contrasts and category counts.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     fig, (left, right) = plt.subplots(1, 2, figsize=(13, 6.8), layout="constrained")
     ordered = binary.sort_values("contrast")
     bars = left.barh(
@@ -393,7 +506,15 @@ def category_plot(binary: pd.DataFrame, rta: pd.DataFrame, out: Path) -> None:
 
 
 def feature_correlation(matrix: pd.DataFrame, out: Path) -> None:
-    """Visualize correlations among paired size and geographic inputs."""
+    """Visualize correlations among paired size and geographic inputs.
+
+    Args:
+        matrix: Pairwise feature correlations.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     fig, ax = plt.subplots(figsize=(9, 6), layout="constrained")
     color = ax.imshow(matrix, cmap="RdBu", vmin=-1, vmax=1)
     names = [label(name).replace(", weighted log km", "") for name in matrix.columns]
@@ -418,16 +539,233 @@ def feature_correlation(matrix: pd.DataFrame, out: Path) -> None:
 
 
 def plot_remoteness_ale(out: Path) -> None:
-    """Plot centered local model responses for exporter and importer remoteness."""
+    """Plot centered local model responses for exporter and importer remoteness.
+
+    Args:
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
     effects = pd.read_csv(out / "ale_remoteness.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True, layout="constrained")
     for ax, feature in zip(axes, ("remoteness_o", "remoteness_d"), strict=True):
         frame = effects.loc[effects.feature.eq(feature)]
         for color, (name, curve) in zip(COLORS, frame.groupby("model", sort=False)):
-            ax.plot(curve.value, curve.effect, ".-", color=color, label=name)
+            ax.plot(curve.value, curve.effect, ".-", color=color)
+            endpoint = curve.iloc[-1]
+            ax.annotate(
+                name,
+                (endpoint.value, endpoint.effect),
+                fontsize=8,
+                color=color,
+                textcoords="offset points",
+                xytext=(-1, 7 if name == "GLM" else -11),
+                ha="right",
+            )
         ax.axhline(0, color="#667780", linewidth=0.8)
         ax.set(xlabel=label(feature), ylabel="Centered effect on log exports")
-    axes[0].legend()
     fig.suptitle("Local model responses to exporter and importer remoteness")
     fig.savefig(out / "remoteness_ale.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_lorenz(
+    curves: dict[str, tuple[np.ndarray, np.ndarray]], gini: dict[str, float], out: Path
+) -> None:
+    """Plot concentration curves ranking held-out positive trade by predictions.
+
+    Args:
+        curves: Cumulative population and trade coordinates indexed by ranker.
+        gini: Normalized Gini values indexed by ranker.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
+    fig, ax = plt.subplots(figsize=(6, 5), layout="constrained")
+    ax.plot([0, 1], [0, 1], "--", color="#76848c", linewidth=1)
+    ax.annotate(
+        f"Random · Gini {gini['Random']:.3f}",
+        (0.48, 0.48),
+        xytext=(0, 7),
+        textcoords="offset points",
+    )
+    for i, (name, (x, y)) in enumerate(curves.items()):
+        color = (*COLORS, "#6D5597", "#383636")[i]
+        ax.plot(x, y, color=color)
+        xx = (0.95, 0.94, 0.93, 0.92)[i]
+        yy = np.interp(xx, x, y)
+        ax.annotate(
+            f"{name} · Gini {gini[name]:.3f}",
+            xy=(xx, yy),
+            xytext=(0.39, 0.37 - i * 0.065),
+            fontsize=8.5,
+            color=color,
+            arrowprops={"arrowstyle": "-", "color": color, "linewidth": 0.65},
+        )
+    ax.set(
+        xlabel="Cumulative share of observations (lowest rank first)",
+        ylabel="Cumulative share of observed trade",
+        title="Trade concentration by model ranking",
+        xlim=(0, 1),
+        ylim=(0, 1),
+    )
+    fig.savefig(out / "lorenz.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_shap(
+    values: np.ndarray, inputs: np.ndarray, names: list[str], out: Path
+) -> None:
+    """Draw a native LightGBM TreeSHAP beeswarm for the largest contributors.
+
+    Args:
+        values: TreeSHAP contributions in observation-by-feature order.
+        inputs: Transformed input values aligned with the contributions.
+        names: Encoded feature names in column order.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
+    order = np.argsort(np.abs(values).mean(axis=0))[-12:]
+    rng = np.random.default_rng(42)
+    fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+    scatter = None
+    for y, feature in enumerate(order):
+        contribution = values[:, feature]
+        ranks = pd.Series(inputs[:, feature]).rank(pct=True).to_numpy()
+        lo, hi = contribution.min(), contribution.max()
+        bins = np.floor((contribution - lo) / max(hi - lo, 1e-12) * 22)
+        offsets = np.zeros(len(contribution))
+        for group in np.unique(bins):
+            subset = np.flatnonzero(bins == group)
+            offsets[rng.permutation(subset)] = (
+                np.linspace(-0.27, 0.27, len(subset)) if len(subset) > 1 else 0
+            )
+        scatter = ax.scatter(
+            contribution,
+            y + offsets,
+            c=ranks,
+            cmap="coolwarm",
+            vmin=0,
+            vmax=1,
+            s=9,
+            alpha=0.7,
+            edgecolors="none",
+        )
+    ax.set_yticks(
+        range(len(order)), [label(names[i].split("__", 1)[-1]) for i in order]
+    )
+    ax.axvline(0, color="#76848c", linewidth=1)
+    ax.set(
+        xlabel="TreeSHAP contribution to predicted log exports",
+        title="Local predictors of LightGBM trade estimates",
+    )
+    if scatter is not None:
+        fig.colorbar(scatter, ax=ax, label="Input value percentile")
+    fig.savefig(out / "shap_beeswarm.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_learning_curve(trace: pd.DataFrame, markers: pd.DataFrame, out: Path) -> None:
+    """Plot both losses and the stopping thresholds on the replayed fold.
+
+    Args:
+        trace: Iteration-wise fit and validation losses.
+        markers: Early-stopping decisions replayed from the loss trace.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
+    fig, (full, zoom) = plt.subplots(1, 2, figsize=(10.5, 4.5), layout="constrained")
+    for color, column, title in zip(
+        COLORS,
+        ("train_mse", "validation_mse"),
+        ("Fit rows", "Stopping validation"),
+        strict=True,
+    ):
+        full.plot(trace.iteration, trace[column], color=color, linewidth=1.5)
+        endpoint = trace.iloc[-1]
+        full.annotate(
+            title,
+            (endpoint.iteration, endpoint[column]),
+            textcoords="offset points",
+            xytext=(-4, 6),
+            ha="right",
+            color=color,
+            fontsize=8,
+        )
+    full.set(
+        xlabel="Boosting iteration",
+        ylabel="Log-trade MSE",
+        title="Full training and validation losses",
+    )
+    begin = max(1, int(markers.stopping_iteration.min()) - 250)
+    late = trace.loc[trace.iteration.ge(begin)]
+    zoom.plot(late.iteration, late.validation_mse, color=COLORS[1], linewidth=1.6)
+    for i, marker in enumerate(markers.itertuples()):
+        position = int(marker.stopping_iteration)
+        loss = float(trace.validation_mse.iloc[position - 1])
+        color = "#52636c" if i else "#77443a"
+        zoom.axvline(position, color=color, linestyle=":" if i else "--", linewidth=1)
+        zoom.annotate(
+            f"Δ={float(marker.min_delta):g} · stop at {position:,}",
+            (position, loss),
+            textcoords="offset points",
+            xytext=(-4, 13 + 10 * i),
+            fontsize=8,
+            ha="right",
+            color=color,
+        )
+    zoom.set(
+        xlabel="Boosting iteration",
+        ylabel="Validation log-trade MSE",
+        title="Validation loss after each stopping decision",
+    )
+    zoom.margins(y=0.23)
+    fig.savefig(out / "learning_curve.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_conditioned_distance(summary: pd.DataFrame, out: Path) -> None:
+    """Draw the pooled and GDP-conditional distance relationships.
+
+    Args:
+        summary: Binned means and sample sizes for the plotted training groups.
+        out: Destination directory for generated tables or figures.
+
+    Returns:
+        None.
+    """
+    fig, ax = plt.subplots(figsize=(10, 5.2), layout="constrained")
+    labels = ("Pooled", "Low GDP product", "Middle GDP product", "High GDP product")
+    for title, color in zip(labels, ("#242f36", *COLORS, "#7564a4"), strict=True):
+        values = summary.loc[summary.gdp_group.eq(title)].sort_values("distance_km")
+        ax.plot(
+            values.distance_km,
+            values["mean"],
+            ".-",
+            color=color,
+            linewidth=2 if title == "Pooled" else 1.2,
+        )
+        last = values.iloc[-1]
+        ax.annotate(
+            title,
+            (last.distance_km, last["mean"]),
+            fontsize=8,
+            color=color,
+            textcoords="offset points",
+            xytext=(5, 1),
+        )
+    ax.axvspan(8500, 10000, color="#70868f", alpha=0.13)
+    ax.set(
+        xlabel="Distance (km) · common training bins",
+        ylabel="Mean log exports",
+        title="Distance and exports within lagged GDP-product tertiles",
+    )
+    ax.margins(x=0.13)
+    fig.savefig(out / "distance_by_gdp.png", dpi=180)
     plt.close(fig)
