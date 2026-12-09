@@ -212,3 +212,41 @@ def diagnostics(
             for x, v in zip((edges[1:] + edges[:-1]) / 2, centered, strict=True)
         )
     pd.DataFrame(ale).to_csv(out / "ale_distance.csv", index=False)
+    response_checks(out)
+
+
+def response_checks(out: Path) -> None:
+    """Draw calibration and local distance effects from saved diagnostic tables."""
+    calibration = pd.read_csv(out / "calibration.csv")
+    ale = pd.read_csv(out / "ale_distance.csv")
+    fig, (calibration_ax, distance_ax) = plt.subplots(
+        1, 2, figsize=(9, 3.35), layout="constrained"
+    )
+    bounds = (
+        calibration[["actual", "prediction"]].min().min(),
+        calibration[["actual", "prediction"]].max().max(),
+    )
+    calibration_ax.plot(bounds, bounds, "--", color="#667780", linewidth=1)
+    for color, model in zip(COLORS, ("GLM", "LGBM"), strict=True):
+        bins = calibration.loc[calibration.model.eq(model)]
+        effects = ale.loc[ale.model.eq(model)]
+        calibration_ax.plot(
+            bins.prediction, bins.actual, marker=".", color=color, label=model
+        )
+        distance_ax.plot(
+            effects.log_dist, effects.effect, marker=".", color=color, label=model
+        )
+    calibration_ax.set(
+        xlabel="Mean predicted log exports",
+        ylabel="Mean observed log exports",
+        title="Calibration by prediction ventile",
+    )
+    distance_ax.axhline(0, color="#667780", linewidth=1, linestyle="--")
+    distance_ax.set(
+        xlabel="Log distance (km)",
+        ylabel="Centered local effect",
+        title="Accumulated local effect of distance",
+    )
+    distance_ax.legend()
+    fig.savefig(out / "response_checks.png", dpi=180)
+    plt.close(fig)
