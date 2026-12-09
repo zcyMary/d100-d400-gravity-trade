@@ -1,0 +1,24 @@
+[workspace]
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[pypi-dependencies]
+gravity-trade = {path = ".", editable = true}
+
+[dependencies]
+python = "3.12.*"
+pandas = ">=2.2"
+pyarrow = "*"
+scikit-learn = ">=1.7"
+lightgbm = "*"
+matplotlib-base = "*"
+pytest = "*"
+jupyterlab = "*"
+ruff = "*"
+pre-commit = "*"
+
+[tasks]
+prepare = "gravity-prepare"
+train = "gravity-train"
+test = "pytest -q"
+notebook = "jupyter lab"

@@ -4,6 +4,8 @@ This project compares a Gaussian elastic-net GLM and LightGBM for predicting the
 
 ## Reproduce
 
+The Pixi environment and tasks are defined in `pixi.toml` and pinned in `pixi.lock`. Python packaging and command entry points are defined in `pyproject.toml`.
+
 Install [Pixi](https://pixi.sh/) and run from the repository root on Linux x86-64 or Apple Silicon macOS.
 
 ```sh
